@@ -103,9 +103,10 @@ const createRegistration = (companyId, data, { skipRules = false } = {}) => with
   return Registration.create(reg, { transaction });
 });
 
-// Админы өөрчлөлт (засах, батлах, татгалзах): түгжээд, өөрчлөөд, давхардлыг дахин шалгана
-async function changeRegistration(id, apply) {
-  const found = await Registration.findByPk(id);
+// Засах, батлах, татгалзах: түгжээд, өөрчлөөд, давхардлыг дахин шалгана
+// companyId өгвөл зөвхөн тухайн компанийн бүртгэлийг олно (HR).
+async function changeRegistration(id, apply, { companyId } = {}) {
+  const found = await Registration.findOne({ where: { id, ...(companyId && { companyId }) } });
   if (!found) throw notFound('Бүртгэл олдсонгүй.');
   return withCompanyLock(found.companyId, async (transaction) => {
     const reg = await Registration.findByPk(id, { transaction });

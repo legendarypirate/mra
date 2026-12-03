@@ -1,6 +1,6 @@
 const express = require('express');
 const cors = require('cors');
-const { port, jwtSecret, uploadDir } = require('./config/env');
+const { port, jwtSecret, trustProxy, uploadDir } = require('./config/env');
 const sequelize = require('./config/database');
 
 if (!jwtSecret) {
@@ -10,6 +10,7 @@ if (!jwtSecret) {
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', trustProxy);
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 

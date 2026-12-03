@@ -22,6 +22,7 @@ npm run dev              # http://localhost:4100
 | `DB_NAME` `DB_USER` `DB_PASS` `DB_HOST` `DB_PORT` | PostgreSQL connection | `mra` / `postgres` / empty / `localhost` / `5432` |
 | `PORT` | API port | `4100` |
 | `JWT_SECRET` | Key that signs login tokens. **Required.** Keep it secret. | none |
+| `TRUST_PROXY` | Number of reverse proxies (nginx etc.) in front of the server, so login limits see the real client IP. Use `0` with no proxy. | `0` |
 | `SEASON_YEAR` | Year used for the dues check and sport sign-ups. Change it each season. | `2026` |
 | `SEED_ADMIN_PASSWORD` | First superadmin's password | `admin123` |
 
@@ -39,6 +40,7 @@ The seed creates a superadmin `admin` (password printed once) and 20 demo compan
 ## Basics
 
 - Send the login token as `Authorization: Bearer <token>`. Tokens last 7 days. Admin and company tokens are not interchangeable.
+- Login limit (admin and company counted separately): 10 failed attempts per IP + username in 15 minutes, then `429` with a `Retry-After` header. Successful logins don't count. Counters are in memory, so they reset on restart and are not shared between server processes.
 - Errors always look like `{ "message": "..." }`, in Mongolian.
 - Admin lists accept `?page=&limit=&q=` (limit up to 100) and return `{ items, total, page, limit, pages }`. Exceptions: sport matches return `{ items }`, and notices, events etc. under `/api/app` are not paged.
 - `PUT` changes only the fields you send.
@@ -89,6 +91,7 @@ All need an admin token except login.
 | GET | `/me` | HR | Company + dues |
 | GET | `/registrations` | HR | Own registrations |
 | POST | `/registrations` | HR | `{ eventId, sportKind?, teamName, gender, captain, phone, note, players }` |
+| PUT | `/registrations/:id` | HR | Own and `pending` only. Send any of `teamName, gender, captain, phone, note, players`; the event and sport cannot change |
 | DELETE | `/registrations/:id` | HR | Own and `pending` only |
 | POST | `/dues/:year/receipt` | HR | `{ reference, paidDate: "YYYY-MM-DD" }` |
 
@@ -101,7 +104,9 @@ Ported from `registerBlockReason()` in `lib/app_state.dart`:
 3. If `requiresDues` is on, the company's `SEASON_YEAR` dues must be `paid`.
 4. At least one named player is needed.
 
-Added on the server — no duplicates (rejected registrations don't count):
+Rules 1–3 are checked when creating only, as in the app: a pending registration can still be edited after the event closes.
+
+Added on the server — no duplicates, on create and edit (rejected registrations don't count):
 
 - Sport: no second team with the same sport, category (`gender`) and team name. Several different teams are fine.
 - Other events: one registration per company.

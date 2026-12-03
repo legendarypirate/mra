@@ -3,6 +3,7 @@ const { Company, Due, Event, Notice, Registration } = require('../../models');
 const { EVENT_CATEGORIES } = require('../../config/constants');
 const { seasonYear } = require('../../config/env');
 const { requireCompany, optionalCompany } = require('../../middleware/auth');
+const loginLimit = require('../../middleware/loginLimit');
 const { login } = require('../../services/auth');
 const { submitReceipt } = require('../../services/dues');
 const { conflict, notFound } = require('../../services/errors');
@@ -17,7 +18,7 @@ const ownRegs = (companyId) => Registration.findAll({
   order: [['id', 'DESC']],
 });
 
-router.post('/auth/login', async (req, res) => {
+router.post('/auth/login', loginLimit(), async (req, res) => {
   const { token, user } = await login(Company, 'company', req.body, 'HR нэвтрэх нэр эсвэл код буруу байна.');
   res.json({ token, company: user });
 });
@@ -69,6 +70,17 @@ router.get('/registrations', requireCompany, async (req, res) => {
 router.post('/registrations', requireCompany, async (req, res) => {
   const data = validate(req.body, regs.createFields);
   res.status(201).json(await regs.createRegistration(req.company.id, data));
+});
+
+// Арга хэмжээ, спортын төрлийг сольж болохгүй. Апптай адил: хаагдсан арга хэмжээний хүлээгдэж буй бүртгэлийг засаж болно.
+router.put('/registrations/:id', requireCompany, async (req, res) => {
+  const id = parseId(req.params.id);
+  const data = validate(req.body, regs.fields, { partial: true });
+  res.json(await regs.changeRegistration(id, (reg, event) => {
+    if (reg.status !== 'pending') throw conflict('Зөвхөн хүлээгдэж буй бүртгэлийг засах боломжтой.');
+    if ('gender' in data) data.gender = regs.checkGender(event, data.gender);
+    reg.set(data);
+  }, { companyId: req.company.id }));
 });
 
 router.delete('/registrations/:id', requireCompany, async (req, res) => {
