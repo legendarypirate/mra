@@ -54,19 +54,20 @@ All need an admin token except login.
 |---|---|---|
 | POST | `/auth/login` | `{ username, password }` → `{ token, admin }` |
 | GET | `/auth/me` | Current admin |
+| PUT | `/me/password` | `{ currentPassword, newPassword }`, new one at least 8 characters. A wrong current password returns `400`, not `401` |
 | GET | `/dashboard` | `?year=` for dues collected (default: this calendar year) |
 | GET, POST | `/companies` | `?active=true\|false` |
 | GET, PUT, DELETE | `/companies/:id` | Cannot delete one with registrations or dues; deactivate it instead |
 | POST | `/companies/:id/reset-password` | `{ password }` |
-| GET, PUT | `/companies/:id/dues/:year` | `{ amount, status, reference, paidDate, dueDate }` |
+| GET, PUT | `/companies/:id/dues/:year` | `{ amount, status, reference, paidDate, dueDate }`. `paid` needs an amount above 0 |
 | GET | `/dues` | `?year=&status=`. With a year, companies without a record appear as `unset` |
-| POST | `/dues/:id/approve`, `/dues/:id/reject` | `pending` → `paid` / `unpaid` |
+| POST | `/dues/:id/approve`, `/dues/:id/reject` | `pending` → `paid` / `unpaid`. Approve takes `{ amount? }` and is refused if the amount is still 0 |
 | GET, POST | `/events` | `?category=&status=` |
 | GET, PUT, DELETE | `/events/:id` | Cannot delete one with registrations |
 | POST, DELETE | `/events/:id/image` | Form field `image`; JPG, PNG or WEBP up to 5 MB |
 | GET, POST | `/registrations` | `?eventId=&companyId=&status=&sportKind=`. POST skips open/closed and dues rules, but not duplicates |
 | GET | `/registrations/export` | CSV, same filters |
-| GET, PUT, DELETE | `/registrations/:id` | |
+| GET, PUT, DELETE | `/registrations/:id` | PUT takes any of `teamName, gender, captain, phone, note, players, adminNote`, in any status, with the same validation and duplicate rules as create |
 | POST | `/registrations/:id/approve` | `{ adminNote? }` |
 | POST | `/registrations/:id/reject` | `{ adminNote }` required |
 | GET, POST | `/notices` | `?audience=&published=` |

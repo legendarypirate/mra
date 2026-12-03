@@ -3,6 +3,7 @@ const { requireAdmin, requireSuperadmin } = require('../../middleware/auth');
 
 router.use('/auth', require('./auth'));
 router.use(requireAdmin);
+router.use('/me', require('./me'));
 router.use('/dashboard', require('./dashboard'));
 router.use('/companies', require('./companies'));
 router.use('/dues', require('./dues'));

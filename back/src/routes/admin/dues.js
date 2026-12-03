@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { Company, Due } = require('../../models');
 const { DUE_STATUSES } = require('../../config/constants');
 const { emptyDue, reviewReceipt } = require('../../services/dues');
-const { queryEnum, queryYear, searchWhere, paging, pageResult, paginate, findOr404 } = require('../../services/validate');
+const { amountRule, validate, queryEnum, queryYear, searchWhere, paging, pageResult, paginate, findOr404 } = require('../../services/validate');
 
 const company = (where) => ({ model: Company, as: 'company', attributes: ['id', 'name', 'username'], where });
 
@@ -36,7 +36,9 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/:id/approve', async (req, res) => {
-  res.json(await reviewReceipt(await findOr404(Due, req.params.id), true));
+  const due = await findOr404(Due, req.params.id);
+  const { amount } = validate(req.body ?? {}, { amount: amountRule });
+  res.json(await reviewReceipt(due, true, amount));
 });
 
 router.post('/:id/reject', async (req, res) => {

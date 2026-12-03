@@ -5,7 +5,7 @@ const { DUE_STATUSES } = require('../../config/constants');
 const { emptyDue, changeDue } = require('../../services/dues');
 const { conflict } = require('../../services/errors');
 const {
-  validate, passwordRule, parseYear, queryEnum, searchWhere, paginate, findOr404,
+  validate, amountRule, passwordRule, parseYear, queryEnum, searchWhere, paginate, findOr404,
 } = require('../../services/validate');
 
 const schema = {
@@ -17,7 +17,7 @@ const schema = {
 };
 
 const dueSchema = {
-  amount: { label: 'Дүн', type: 'number', min: 0, max: 999999999999 },
+  amount: amountRule,
   status: { label: 'Төлөв', enum: DUE_STATUSES },
   reference: { label: 'Гүйлгээний утга' },
   paidDate: { label: 'Төлсөн огноо', type: 'date' },

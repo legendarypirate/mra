@@ -83,6 +83,8 @@ function validate(body, schema, { partial = false } = {}) {
 
 const passwordRule = { label: 'Нууц үг', type: 'password', raw: true, required: true, min: 6, max: 72 };
 
+const amountRule = { label: 'Дүн', type: 'number', min: 0, max: 999999999999 };
+
 function parseId(value) {
   if (!/^\d{1,10}$/.test(String(value)) || Number(value) > MAX_INT) throw notFound();
   return Number(value);
@@ -159,6 +161,6 @@ async function findOr404(Model, id, options) {
 }
 
 module.exports = {
-  validate, passwordRule, parseId, parseYear, queryText, queryEnum, queryYear, queryId,
+  validate, passwordRule, amountRule, parseId, parseYear, queryText, queryEnum, queryYear, queryId,
   searchWhere, paging, pageResult, paginate, findOr404,
 };
