@@ -11,7 +11,7 @@ const base: Field[] = [
   { name: "email", label: "И-мэйл", type: "email" },
   { name: "active", label: "Идэвхтэй (нэвтрэх эрхтэй)", type: "switch" },
 ];
-const password: Field = { name: "password", label: "HR нууц үг", type: "password", required: true, hint: "Хамгийн багадаа 6 тэмдэгт." };
+const password: Field = { name: "password", label: "HR нууц үг", type: "password", required: true, hint: "Хамгийн багадаа 8 тэмдэгт." };
 
 export function CompanyDrawer({ company, onClose, onSaved }: { company: Company | "new" | null; onClose: () => void; onSaved: () => void }) {
   const isNew = company === "new";

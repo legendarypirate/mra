@@ -20,7 +20,7 @@ import type { Admin, Page } from "@/lib/types";
 const fields = (isNew: boolean): Field[] => [
   { name: "name", label: "Нэр", required: true },
   { name: "username", label: "Нэвтрэх нэр", required: true, hint: "Латин үсэг, тоо, цэг, зураас." },
-  { name: "password", label: isNew ? "Нууц үг" : "Шинэ нууц үг", type: "password", required: isNew, hint: isNew ? "Хамгийн багадаа 6 тэмдэгт." : "Солихгүй бол хоосон үлдээнэ." },
+  { name: "password", label: isNew ? "Нууц үг" : "Шинэ нууц үг", type: "password", required: isNew, hint: isNew ? "Хамгийн багадаа 8 тэмдэгт." : "Солихгүй бол хоосон үлдээнэ. Хамгийн багадаа 8 тэмдэгт. Солиход бүх төхөөрөмжөөс гарна." },
   { name: "role", label: "Эрх", type: "select", options: roleOptions },
   { name: "active", label: "Идэвхтэй", type: "switch" },
 ];

@@ -81,7 +81,8 @@ function validate(body, schema, { partial = false } = {}) {
   return out;
 }
 
-const passwordRule = { label: 'Нууц үг', type: 'password', raw: true, required: true, min: 6, max: 72 };
+const MIN_PASSWORD = 8;
+const passwordRule = { label: 'Нууц үг', type: 'password', raw: true, required: true, min: MIN_PASSWORD, max: 72 };
 
 const amountRule = { label: 'Дүн', type: 'number', min: 0, max: 999999999999 };
 
@@ -161,6 +162,6 @@ async function findOr404(Model, id, options) {
 }
 
 module.exports = {
-  validate, passwordRule, amountRule, parseId, parseYear, queryText, queryEnum, queryYear, queryId,
+  validate, MIN_PASSWORD, passwordRule, amountRule, parseId, parseYear, queryText, queryEnum, queryYear, queryId,
   searchWhere, paging, pageResult, paginate, findOr404,
 };

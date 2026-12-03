@@ -9,7 +9,16 @@ exports.usernameField = (DataTypes) => ({
   },
 });
 
+// JWT дотор хадгалагдана. Нэмэгдмэгц өмнөх бүх token хүчингүй болно.
+exports.tokenVersionField = (DataTypes) => ({ type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 });
+
 exports.addPassword = (Model) => {
+  // Нууц үг солих/шинэчлэх эсвэл идэвхгүй болгох бүрд, аль замаас ч өөрчилсөн бай
+  Model.beforeUpdate((user) => {
+    if (user.changed('passwordHash') || (user.changed('active') && !user.active)) {
+      user.tokenVersion = user.previous('tokenVersion') + 1;
+    }
+  });
   Model.prototype.setPassword = async function (plain) {
     this.passwordHash = await bcrypt.hash(plain, 10);
   };
@@ -19,6 +28,7 @@ exports.addPassword = (Model) => {
   Model.prototype.toJSON = function () {
     const data = { ...this.get({ plain: true }) };
     delete data.passwordHash;
+    delete data.tokenVersion;
     return data;
   };
 };

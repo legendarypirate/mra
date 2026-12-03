@@ -5,11 +5,11 @@ const { ApiError } = require('../services/errors');
 async function load(req, Model, type) {
   const [scheme, token] = (req.headers.authorization || '').split(' ');
   if (scheme.toLowerCase() !== 'bearer' || !token) return null;
-  const id = verifyToken(token, type);
-  if (!id) return null;
-  // Хүсэлт бүрт DB-ээс шалгана: идэвхгүй болгосон эрх шууд хаагдана
-  const user = await Model.findByPk(id);
-  return user?.active ? user : null;
+  const payload = verifyToken(token, type);
+  if (!payload) return null;
+  // Хүсэлт бүрт DB-ээс шалгана: идэвхгүй болгосон эрх, хуучин token шууд хаагдана
+  const user = await Model.findByPk(payload.id);
+  return user?.active && payload.v === user.tokenVersion ? user : null;
 }
 
 async function requireAdmin(req, res, next) {

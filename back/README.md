@@ -11,9 +11,22 @@ cd back
 npm install
 cp .env.example .env     # then fill in DB_USER, DB_PASS and JWT_SECRET
 createdb mra             # skip if it already exists
-npm run seed             # creates tables and starting data
+npm run migrate          # creates the tables
+npm run seed             # local only: adds demo data
 npm run dev              # http://localhost:4100
 ```
+
+After pulling new code, run `npm run migrate` before starting the server, so new columns exist.
+
+## Production
+
+**Use only `npm run migrate`. Never run `npm run seed` on production:** on an empty database it adds demo companies with known passwords.
+
+1. Back up the database. `migrate` makes tables match the models, so if a field was removed from a model, its column **and data** are deleted.
+2. `npm run migrate`
+3. `npm start`
+
+`migrate` adds no rows, so a brand-new production database has no admin account and nobody can log in yet. The first superadmin must be added separately.
 
 ## Environment (.env)
 
@@ -32,15 +45,18 @@ npm run dev              # http://localhost:4100
 |---|---|
 | `npm run dev` | Starts the server and restarts it on file changes |
 | `npm start` | Starts the server |
-| `npm run seed` | Updates tables and adds missing starting data. Safe to run again: it never overwrites existing rows. Deleted starting rows do come back. |
+| `npm run migrate` | Updates the table structure only (`sequelize.sync({ alter: true })`). Adds no data. Safe to run again |
+| `npm run seed` | Adds demo data, only if **every** table is empty. Otherwise it changes nothing. Does not touch the table structure |
+| `npm run seed -- --force` | Adds missing demo rows even if there is data. Never overwrites or deletes rows, but deleted demo rows come back. The extra `--` is required |
 
 The seed creates a superadmin `admin` (password printed once) and 20 demo companies whose password is `123456`.
 **Change these passwords before going live.**
 
 ## Basics
 
-- Send the login token as `Authorization: Bearer <token>`. Tokens last 7 days. Admin and company tokens are not interchangeable.
+- Send the login token as `Authorization: Bearer <token>`. Tokens last 7 days. Changing or resetting a password, or deactivating the account, cancels all of that account's earlier tokens at once (`tokenVersion`). Admin and company tokens are not interchangeable.
 - Login limit (admin and company counted separately): 10 failed attempts per IP + username in 15 minutes, then `429` with a `Retry-After` header. Successful logins don't count. Counters are in memory, so they reset on restart and are not shared between server processes.
+- Passwords need at least 8 characters when created, reset or changed. Logging in with an older, shorter one still works.
 - Errors always look like `{ "message": "..." }`, in Mongolian.
 - Admin lists accept `?page=&limit=&q=` (limit up to 100) and return `{ items, total, page, limit, pages }`. Exceptions: sport matches return `{ items }`, and notices, events etc. under `/api/app` are not paged.
 - `PUT` changes only the fields you send.
@@ -54,7 +70,7 @@ All need an admin token except login.
 |---|---|---|
 | POST | `/auth/login` | `{ username, password }` → `{ token, admin }` |
 | GET | `/auth/me` | Current admin |
-| PUT | `/me/password` | `{ currentPassword, newPassword }`, new one at least 8 characters. A wrong current password returns `400`, not `401` |
+| PUT | `/me/password` | `{ currentPassword, newPassword }`, returns a new `token`; use it, because the old one stops working. A wrong current password returns `400`, not `401` |
 | GET | `/dashboard` | `?year=` for dues collected (default: this calendar year) |
 | GET, POST | `/companies` | `?active=true\|false` |
 | GET, PUT, DELETE | `/companies/:id` | Cannot delete one with registrations or dues; deactivate it instead |
