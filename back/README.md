@@ -1,0 +1,107 @@
+# MRA Connect — Backend
+
+Express 5 + Sequelize 6 + PostgreSQL API for the MRA Connect app.
+
+## Setup
+
+You need Node.js 20+ and PostgreSQL.
+
+```bash
+cd back
+npm install
+cp .env.example .env     # then fill in DB_USER, DB_PASS and JWT_SECRET
+createdb mra             # skip if it already exists
+npm run seed             # creates tables and starting data
+npm run dev              # http://localhost:4100
+```
+
+## Environment (.env)
+
+| Name | Meaning | Default |
+|---|---|---|
+| `DB_NAME` `DB_USER` `DB_PASS` `DB_HOST` `DB_PORT` | PostgreSQL connection | `mra` / `postgres` / empty / `localhost` / `5432` |
+| `PORT` | API port | `4100` |
+| `JWT_SECRET` | Key that signs login tokens. **Required.** Keep it secret. | none |
+| `SEASON_YEAR` | Year used for the dues check and sport sign-ups. Change it each season. | `2026` |
+| `SEED_ADMIN_PASSWORD` | First superadmin's password | `admin123` |
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the server and restarts it on file changes |
+| `npm start` | Starts the server |
+| `npm run seed` | Updates tables and adds missing starting data. Safe to run again: it never overwrites existing rows. Deleted starting rows do come back. |
+
+The seed creates a superadmin `admin` (password printed once) and 20 demo companies whose password is `123456`.
+**Change these passwords before going live.**
+
+## Basics
+
+- Send the login token as `Authorization: Bearer <token>`. Tokens last 7 days. Admin and company tokens are not interchangeable.
+- Errors always look like `{ "message": "..." }`, in Mongolian.
+- Admin lists accept `?page=&limit=&q=` (limit up to 100) and return `{ items, total, page, limit, pages }`. Exceptions: sport matches return `{ items }`, and notices, events etc. under `/api/app` are not paged.
+- `PUT` changes only the fields you send.
+- Images are served from `/uploads/...`.
+
+## Admin endpoints — `/api/admin`
+
+All need an admin token except login.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/auth/login` | `{ username, password }` → `{ token, admin }` |
+| GET | `/auth/me` | Current admin |
+| GET | `/dashboard` | `?year=` for dues collected (default: this calendar year) |
+| GET, POST | `/companies` | `?active=true\|false` |
+| GET, PUT, DELETE | `/companies/:id` | Cannot delete one with registrations or dues; deactivate it instead |
+| POST | `/companies/:id/reset-password` | `{ password }` |
+| GET, PUT | `/companies/:id/dues/:year` | `{ amount, status, reference, paidDate, dueDate }` |
+| GET | `/dues` | `?year=&status=`. With a year, companies without a record appear as `unset` |
+| POST | `/dues/:id/approve`, `/dues/:id/reject` | `pending` → `paid` / `unpaid` |
+| GET, POST | `/events` | `?category=&status=` |
+| GET, PUT, DELETE | `/events/:id` | Cannot delete one with registrations |
+| POST, DELETE | `/events/:id/image` | Form field `image`; JPG, PNG or WEBP up to 5 MB |
+| GET, POST | `/registrations` | `?eventId=&companyId=&status=&sportKind=`. POST skips open/closed and dues rules, but not duplicates |
+| GET | `/registrations/export` | CSV, same filters |
+| GET, PUT, DELETE | `/registrations/:id` | |
+| POST | `/registrations/:id/approve` | `{ adminNote? }` |
+| POST | `/registrations/:id/reject` | `{ adminNote }` required |
+| GET, POST | `/notices` | `?audience=&published=` |
+| GET, PUT, DELETE | `/notices/:id` | |
+| GET, PUT | `/sports/:kind/info?year=` | |
+| GET, POST | `/sports/:kind/matches?year=` | |
+| GET, PUT, DELETE | `/sports/:kind/matches/:id` | |
+| GET, POST | `/admins` | Superadmin only |
+| GET, PUT, DELETE | `/admins/:id` | Superadmin only |
+
+`:kind` is `billiards`, `darts`, `basketball` or `volleyball`.
+
+## App endpoints — `/api/app`
+
+| Method | Path | Login | Notes |
+|---|---|---|---|
+| POST | `/auth/login` | – | → `{ token, company }` |
+| GET | `/events` | – | `?category=&q=` |
+| GET | `/events/:id` | – | Number, or the app's old id such as `ev-sports` |
+| GET | `/notices` | optional | HR notices appear only with a company token |
+| GET | `/sports/:kind` | – | `?year=` → info + matches |
+| GET | `/me` | HR | Company + dues |
+| GET | `/registrations` | HR | Own registrations |
+| POST | `/registrations` | HR | `{ eventId, sportKind?, teamName, gender, captain, phone, note, players }` |
+| DELETE | `/registrations/:id` | HR | Own and `pending` only |
+| POST | `/dues/:year/receipt` | HR | `{ reference, paidDate: "YYYY-MM-DD" }` |
+
+## Registration rules
+
+Ported from `registerBlockReason()` in `lib/app_state.dart`:
+
+1. The sports event accepts only basketball and volleyball, and only while that sport's status is `open`.
+2. The event must be `demo-open`, `open` or `interest`.
+3. If `requiresDues` is on, the company's `SEASON_YEAR` dues must be `paid`.
+4. At least one named player is needed.
+
+Added on the server — no duplicates (rejected registrations don't count):
+
+- Sport: no second team with the same sport, category (`gender`) and team name. Several different teams are fine.
+- Other events: one registration per company.
