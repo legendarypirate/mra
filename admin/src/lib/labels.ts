@@ -1,4 +1,4 @@
-// Same wording as lib/models.dart in the Flutter app.
+// Same wording as app/lib/models.dart in the Flutter app.
 import { format, isValid, parseISO } from "date-fns";
 
 export type Option = { value: string; label: string };

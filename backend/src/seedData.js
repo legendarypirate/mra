@@ -1,4 +1,4 @@
-// lib/seed.dart-ийн хуулбар өгөгдөл
+// app/lib/seed.dart-ийн хуулбар өгөгдөл
 // [нэр, username, нууц үг]
 const companies = [
   ['Үлэмжийн Зам ХХК', 'ulemjiin.hr', '123456'],
@@ -179,7 +179,7 @@ const sportInfo = [
   { sportKind: 'volleyball', year: 2026, status: 'open', date: 'Огноо зарлагдана', venue: 'Байршил зарлагдана' },
 ];
 
-// lib/seed.dart-д тоглолт байхгүй (бүх жагсаалт хоосон)
+// app/lib/seed.dart-д тоглолт байхгүй (бүх жагсаалт хоосон)
 const matches = [];
 
 module.exports = { companies, dues, events, notices, sportInfo, matches };

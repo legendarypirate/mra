@@ -22,7 +22,7 @@ import { EventDrawer } from "./event-drawer";
 
 const VIEW = "mra-admin-events-view";
 
-// themeGradient() in lib/theme.dart
+// themeGradient() in app/lib/theme.dart
 const gradients: Record<string, string> = {
   sport: "linear-gradient(135deg,#0e2745,#17466b 59%,#31707c)",
   expo: "linear-gradient(135deg,#112844,#2d4c66 64%,#415e71)",

@@ -35,7 +35,7 @@ async function sportStatus(sportKind, transaction) {
   return info?.status ?? C.SPORT_DEFAULT_STATUS[sportKind];
 }
 
-// lib/app_state.dart registerBlockReason()-ийн хуулбар. Алдаа бол throw хийнэ.
+// app/lib/app_state.dart registerBlockReason()-ийн хуулбар. Алдаа бол throw хийнэ.
 // ('guest' шалтгааныг requireCompany middleware шалгадаг.)
 async function assertCanRegister(event, companyId, sportKind, transaction) {
   if (isSports(event)
