@@ -7,7 +7,7 @@ Express 5 + Sequelize 6 + PostgreSQL API for the MRA Connect app.
 You need Node.js 20+ and PostgreSQL.
 
 ```bash
-cd back
+cd backend
 npm install
 cp .env.example .env     # then fill in DB_USER, DB_PASS and JWT_SECRET
 createdb mra             # skip if it already exists
@@ -24,9 +24,10 @@ After pulling new code, run `npm run migrate` before starting the server, so new
 
 1. Back up the database. `migrate` makes tables match the models, so if a field was removed from a model, its column **and data** are deleted.
 2. `npm run migrate`
-3. `npm start`
+3. First deploy only: `npm run create-admin -- <username> <password>` (see below)
+4. `npm start`
 
-`migrate` adds no rows, so a brand-new production database has no admin account and nobody can log in yet. The first superadmin must be added separately.
+`migrate` adds no rows, so a brand-new production database has no admin account. `npm run create-admin -- <username> <password> ["Name"]` adds the first superadmin (password 8–72 characters). It refuses a username that already exists.
 
 ## Environment (.env)
 
@@ -34,6 +35,7 @@ After pulling new code, run `npm run migrate` before starting the server, so new
 |---|---|---|
 | `DB_NAME` `DB_USER` `DB_PASS` `DB_HOST` `DB_PORT` | PostgreSQL connection | `mra` / `postgres` / empty / `localhost` / `5432` |
 | `PORT` | API port | `4100` |
+| `CORS_ORIGIN` | Web addresses allowed to call the API, comma-separated (e.g. `http://localhost:3160,https://admin.example.mn`). Empty allows every origin. | `http://localhost:3160` in `.env.example` |
 | `JWT_SECRET` | Key that signs login tokens. **Required.** Keep it secret. | none |
 | `TRUST_PROXY` | Number of reverse proxies (nginx etc.) in front of the server, so login limits see the real client IP. Use `0` with no proxy. | `0` |
 | `SEASON_YEAR` | Year used for the dues check and sport sign-ups. Change it each season. | `2026` |
@@ -46,6 +48,7 @@ After pulling new code, run `npm run migrate` before starting the server, so new
 | `npm run dev` | Starts the server and restarts it on file changes |
 | `npm start` | Starts the server |
 | `npm run migrate` | Updates the table structure only (`sequelize.sync({ alter: true })`). Adds no data. Safe to run again |
+| `npm run create-admin -- <username> <password> ["Name"]` | Adds one superadmin. For production instead of `seed` |
 | `npm run seed` | Adds demo data, only if **every** table is empty. Otherwise it changes nothing. Does not touch the table structure |
 | `npm run seed -- --force` | Adds missing demo rows even if there is data. Never overwrites or deletes rows, but deleted demo rows come back. The extra `--` is required |
 
@@ -114,7 +117,7 @@ All need an admin token except login.
 
 ## Registration rules
 
-Ported from `registerBlockReason()` in `lib/app_state.dart`:
+Ported from `registerBlockReason()` in `app/lib/app_state.dart`:
 
 1. The sports event accepts only basketball and volleyball, and only while that sport's status is `open`.
 2. The event must be `demo-open`, `open` or `interest`.

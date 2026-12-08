@@ -1,4 +1,4 @@
-// lib/models.dart болон lib/app_state.dart-аас авсан утгууд
+// app/lib/models.dart болон app/lib/app_state.dart-аас авсан утгууд
 module.exports = {
   ADMIN_ROLES: ['superadmin', 'staff'],
   DUE_STATUSES: ['unset', 'unpaid', 'pending', 'paid'],

@@ -1,10 +1,10 @@
 # MRA Connect — Admin
 
-Admin panel for the backend in `../back`. Next.js 16 (App Router, TypeScript), Tailwind CSS 4, shadcn/ui (Radix), lucide-react, sonner, date-fns. The interface is in Mongolian.
+Admin panel for the backend in `../backend`. Next.js 16 (App Router, TypeScript), Tailwind CSS 4, shadcn/ui (Radix), lucide-react, sonner, date-fns. The interface is in Mongolian.
 
 ## Setup
 
-Start the backend first (see `../back/README.md`), then:
+Start the backend first (see `../backend/README.md`), then:
 
 ```bash
 cd admin
@@ -46,7 +46,7 @@ Every admin can change their own password from the name menu in the top bar («�
 
 - `src/lib/api.ts` — requests to the backend. A `401` logs the admin out.
 - `src/lib/auth.ts` — login token in localStorage, current admin.
-- `src/lib/labels.ts` — Mongolian labels and badge colors, same as `lib/models.dart`.
+- `src/lib/labels.ts` — Mongolian labels and badge colors, same as `app/lib/models.dart`.
 - `src/lib/hooks.ts` — `useFetch`, `run` (action + toast), `useQuery` (filters in the URL).
 - `src/components/shell.tsx` — menu, top bar, login check.
 - `src/components/data-table.tsx` — table on wide screens, cards on phones.

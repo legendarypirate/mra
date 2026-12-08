@@ -1,17 +1,17 @@
 const express = require('express');
 const cors = require('cors');
-const { port, jwtSecret, trustProxy, uploadDir } = require('./config/env');
+const { port, jwtSecret, trustProxy, uploadDir, corsOrigins } = require('./config/env');
 const sequelize = require('./config/database');
 
 if (!jwtSecret) {
-  console.error('JWT_SECRET тохируулаагүй байна. back/.env файлаа шалгана уу.');
+  console.error('JWT_SECRET тохируулаагүй байна. backend/.env файлаа шалгана уу.');
   process.exit(1);
 }
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', trustProxy);
-app.use(cors());
+app.use(cors({ origin: corsOrigins.length ? corsOrigins : true }));
 app.use(express.json({ limit: '1mb' }));
 
 app.use('/uploads', express.static(uploadDir, {
