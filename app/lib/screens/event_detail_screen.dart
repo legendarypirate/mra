@@ -21,7 +21,7 @@ class EventDetailScreen extends StatelessWidget {
     if (reason == 'dues') {
       showToast(
         context,
-        'Энэ арга хэмжээнд 2026 оны татвар баталгаажсан байх ёстой.',
+        'Энэ арга хэмжээнд ${state.seasonYear} оны татвар баталгаажсан байх ёстой.',
       );
       state.showTab('members');
       return;
@@ -45,9 +45,12 @@ class EventDetailScreen extends StatelessWidget {
         ? 'Сонирхол илгээх'
         : 'Төлөөлөгч бүртгүүлэх';
     final asset = eventArtAsset(event);
+    final load = state.loadState('event:${event.id}');
 
-    return ListView(
+    return RefreshList(
       padding: EdgeInsets.zero,
+      onRefresh: () =>
+          Future.wait([state.loadEvent(event.id), state.loadRegistrations()]),
       children: [
         Container(
           constraints: const BoxConstraints(minHeight: 208),
@@ -113,6 +116,12 @@ class EventDetailScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (load.error != null)
+                ErrorBlock(
+                  message: load.error!,
+                  onRetry: () => state.loadEvent(event.id),
+                  compact: true,
+                ),
               Row(
                 children: [
                   StatusPill(
@@ -250,6 +259,14 @@ class EventDetailScreen extends StatelessWidget {
                                         color: Color(0xFF77869B),
                                       ),
                                     ),
+                                    if (r.adminNote.isNotEmpty)
+                                      Text(
+                                        'МАЗХ: ${r.adminNote}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF825F25),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -260,15 +277,16 @@ class EventDetailScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        SoftButton(
-                          label: 'Засах',
-                          icon: Icons.edit_outlined,
-                          onPressed: () => showRegisterDialog(
-                            context,
-                            eventId: r.eventId,
-                            registration: r,
+                        if (r.status == 'pending')
+                          SoftButton(
+                            label: 'Засах',
+                            icon: Icons.edit_outlined,
+                            onPressed: () => showRegisterDialog(
+                              context,
+                              eventId: r.eventId,
+                              registration: r,
+                            ),
                           ),
-                        ),
                       ],
                     ],
                   ),

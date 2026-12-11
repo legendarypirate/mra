@@ -52,6 +52,8 @@ class StatusPill extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: style.color,
           fontSize: 9,
@@ -111,7 +113,7 @@ class PageHeader extends StatelessWidget {
           _RoundIcon(
             icon: Icons.notifications_none_rounded,
             onTap: () => state.showTab('news'),
-            badge: state.db.notices.isNotEmpty,
+            badge: state.notices.isNotEmpty,
           ),
           const SizedBox(width: 7),
           _RoundIcon(
@@ -850,6 +852,157 @@ class FieldLabel extends StatelessWidget {
           color: Color(0xFF41516A),
         ),
       ),
+    );
+  }
+}
+
+/// Доош татаж шинэчилдэг жагсаалт (хоосон ч гүйлгэж болно)
+class RefreshList extends StatelessWidget {
+  final Future<void> Function() onRefresh;
+  final EdgeInsetsGeometry padding;
+  final List<Widget> children;
+  const RefreshList({
+    super.key,
+    required this.onRefresh,
+    required this.children,
+    this.padding = const EdgeInsets.fromLTRB(19, 19, 19, 26),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      color: MraColors.gold,
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: padding,
+        children: children,
+      ),
+    );
+  }
+}
+
+class LoadingBlock extends StatelessWidget {
+  const LoadingBlock({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 32),
+      child: Center(
+        child: SizedBox(
+          width: 26,
+          height: 26,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: MraColors.gold,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ErrorBlock extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  /// true бол хуучин өгөгдлийн дээр харагдах жижиг мөр
+  final bool compact;
+  const ErrorBlock({
+    super.key,
+    required this.message,
+    required this.onRetry,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: compact ? 8 : 20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF0F1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFF6D0D4)),
+      ),
+      child: compact
+          ? Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    message,
+                    style: const TextStyle(
+                      color: Color(0xFFB94F59),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: onRetry,
+                  child: const Text('Дахин', style: TextStyle(fontSize: 11)),
+                ),
+              ],
+            )
+          : Column(
+              children: [
+                const Text('⚠️', style: TextStyle(fontSize: 30)),
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFFB94F59),
+                    fontSize: 12,
+                    height: 1.6,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SoftButton(
+                  label: 'Дахин оролдох',
+                  icon: Icons.refresh,
+                  onPressed: onRetry,
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Ачаалж байна → алдаа → хоосон → өгөгдөл.
+/// Өгөгдөл байгаа үед алдаа гарвал өгөгдлийн дээр жижиг мөрөөр харуулна.
+class LoadGate extends StatelessWidget {
+  final LoadState load;
+  final bool isEmpty;
+  final Widget empty;
+  final VoidCallback onRetry;
+  final List<Widget> children;
+  const LoadGate({
+    super.key,
+    required this.load,
+    required this.isEmpty,
+    required this.empty,
+    required this.onRetry,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (isEmpty) {
+      if (load.error != null) {
+        return ErrorBlock(message: load.error!, onRetry: onRetry);
+      }
+      if (load.loading || !load.loaded) return const LoadingBlock();
+      return empty;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (load.error != null)
+          ErrorBlock(message: load.error!, onRetry: onRetry, compact: true),
+        ...children,
+      ],
     );
   }
 }

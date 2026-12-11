@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -14,7 +15,7 @@ Future<void> showLoginDialog(BuildContext context) async {
 
 Future<void> showRegisterDialog(
   BuildContext context, {
-  required String eventId,
+  required int eventId,
   Registration? registration,
   String? sportKind,
 }) async {
@@ -146,6 +147,7 @@ class _LoginDialog extends StatefulWidget {
 class _LoginDialogState extends State<_LoginDialog> {
   final user = TextEditingController();
   final pass = TextEditingController();
+  bool busy = false;
 
   @override
   void dispose() {
@@ -175,9 +177,17 @@ class _LoginDialogState extends State<_LoginDialog> {
           GoldButton(
             label: 'Нэвтрэх',
             icon: Icons.lock_outline,
+            busy: busy,
             onPressed: () async {
+              if (user.text.trim().isEmpty || pass.text.isEmpty) {
+                showToast(context, 'Нэвтрэх нэр, нууц кодоо оруулна уу.');
+                return;
+              }
               final state = AppScope.of(context);
-              final error = state.login(user.text, pass.text);
+              setState(() => busy = true);
+              final error = await state.login(user.text, pass.text);
+              if (!context.mounted) return;
+              setState(() => busy = false);
               if (error != null) {
                 showToast(context, error);
                 return;
@@ -200,7 +210,7 @@ class _LoginDialogState extends State<_LoginDialog> {
                 } else if (reason == 'dues') {
                   showToast(
                     context,
-                    'Энэ арга хэмжээнд 2026 оны татвар баталгаажсан байх ёстой.',
+                    'Энэ арга хэмжээнд ${state.seasonYear} оны татвар баталгаажсан байх ёстой.',
                   );
                   state.showTab('members');
                 } else {
@@ -211,84 +221,90 @@ class _LoginDialogState extends State<_LoginDialog> {
               }
             },
           ),
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(top: 14),
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F5FB),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Демо турших эрхүүд',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF536B87),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text.rich(
-                  TextSpan(
+          // Туршилтын эрх зөвхөн хөгжүүлэлтийн (debug) хувилбарт харагдана
+          if (kDebugMode) ...[
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 14),
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5FB),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Демо турших эрхүүд',
                     style: TextStyle(
                       fontSize: 11,
+                      fontWeight: FontWeight.w800,
                       color: Color(0xFF536B87),
-                      height: 1.6,
                     ),
-                    children: [
-                      TextSpan(text: 'HR: '),
-                      TextSpan(
-                        text: 'ulemjiin.hr',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text.rich(
+                    TextSpan(
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF536B87),
+                        height: 1.6,
                       ),
-                      TextSpan(text: ' / '),
-                      TextSpan(
-                        text: '123456',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                      children: [
+                        TextSpan(text: 'HR: '),
+                        TextSpan(
+                          text: 'ulemjiin.hr',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        TextSpan(text: ' / '),
+                        TextSpan(
+                          text: '123456',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  OutlinedButton(
+                    onPressed: () {
+                      user.text = 'ulemjiin.hr';
+                      pass.text = '123456';
+                    },
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: Color(0xFFDCE5F1)),
+                      foregroundColor: const Color(0xFF34567B),
+                    ),
+                    child: const Text(
+                      'HR мэдээлэл бөглөх',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                OutlinedButton(
-                  onPressed: () {
-                    user.text = 'ulemjiin.hr';
-                    pass.text = '123456';
-                  },
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: Color(0xFFDCE5F1)),
-                    foregroundColor: const Color(0xFF34567B),
-                  ),
-                  child: const Text(
-                    'HR мэдээлэл бөглөх',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(top: 12),
-            padding: const EdgeInsets.all(11),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFFAE8),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFFFEBBE)),
-            ),
-            child: const Text(
-              'Эдгээр нь зөвхөн тестийн нэвтрэх нэр, код. Бодит МАЗХ эрх биш.',
-              style: TextStyle(
-                fontSize: 10,
-                color: Color(0xFFA26C1E),
-                height: 1.5,
+                ],
               ),
             ),
-          ),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFAE8),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFFEBBE)),
+              ),
+              child: const Text(
+                'Эдгээр нь зөвхөн тестийн нэвтрэх нэр, код. Бодит МАЗХ эрх биш.',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Color(0xFFA26C1E),
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -296,7 +312,7 @@ class _LoginDialogState extends State<_LoginDialog> {
 }
 
 class _RegisterDialog extends StatefulWidget {
-  final String eventId;
+  final int eventId;
   final Registration? registration;
   final String? sportKind;
   const _RegisterDialog({
@@ -317,6 +333,7 @@ class _RegisterDialogState extends State<_RegisterDialog> {
   late String gender;
   late List<Player> players;
   bool _genderReady = false;
+  bool busy = false;
 
   @override
   void initState() {
@@ -357,7 +374,7 @@ class _RegisterDialogState extends State<_RegisterDialog> {
     if (event == null) return const SizedBox.shrink();
     final sport = event.category == 'sport';
     final sportId = widget.registration?.sportKind ?? widget.sportKind;
-    final sportLabel = event.id == 'ev-sports'
+    final sportLabel = event.isSports
         ? (sportById(sportId)?.name ?? 'Спорт')
         : event.title;
     final genderOptions = sport
@@ -368,7 +385,7 @@ class _RegisterDialogState extends State<_RegisterDialog> {
       title: widget.registration != null
           ? 'Бүртгэл засах'
           : (sport ? 'Баг бүртгүүлэх' : 'Төлөөлөгч бүртгүүлэх'),
-      subtitle: '$sportLabel · 2026',
+      subtitle: '$sportLabel · ${state.seasonYear}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -565,7 +582,8 @@ class _RegisterDialogState extends State<_RegisterDialog> {
                 ? 'Өөрчлөлт хадгалах'
                 : 'Бүртгэл илгээх',
             icon: Icons.send_outlined,
-            onPressed: () {
+            busy: busy,
+            onPressed: () async {
               final named = players
                   .where((p) => p.name.trim().isNotEmpty)
                   .toList();
@@ -573,9 +591,10 @@ class _RegisterDialogState extends State<_RegisterDialog> {
                 showToast(context, 'Дор хаяж нэг хүний нэр оруулна уу.');
                 return;
               }
-              state.submitRegistration(
+              setState(() => busy = true);
+              final error = await state.saveRegistration(
                 eventId: widget.eventId,
-                regId: widget.registration?.id,
+                existing: widget.registration,
                 sportKind: sportId,
                 teamName: team.text,
                 gender: gender,
@@ -584,6 +603,12 @@ class _RegisterDialogState extends State<_RegisterDialog> {
                 note: note.text,
                 players: named,
               );
+              if (!context.mounted) return;
+              setState(() => busy = false);
+              if (error != null) {
+                showToast(context, error);
+                return;
+              }
               Navigator.pop(context);
               showToast(context, 'Бүртгэл илгээгдлээ — админ батална');
             },
@@ -605,13 +630,16 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
   final reference = TextEditingController();
   final paidDate = TextEditingController();
   bool _seeded = false;
+  bool busy = false;
+  late int year;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_seeded) return;
     final state = AppScope.of(context);
-    final dues = state.fee(state.currentCompany(), state.memberYear);
+    year = state.memberYear;
+    final dues = state.fee(year);
     if (dues.reference.isNotEmpty) reference.text = dues.reference;
     _seeded = true;
   }
@@ -626,10 +654,10 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final dues = state.fee(state.currentCompany(), state.memberYear);
+    final dues = state.fee(year);
     return _DialogShell(
       title: 'Төлбөр мэдүүлэх',
-      subtitle: '${state.memberYear} оны гишүүний татвар',
+      subtitle: '$year оны гишүүний татвар',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -641,7 +669,7 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
               borderRadius: BorderRadius.circular(11),
             ),
             child: Text(
-              '${state.currentCompany()?.name} · ${money(dues.amount)}. Энэ нь банкны төлбөр хийдэггүй, баримтын мэдээлэл хадгалдаг демо.',
+              '${state.currentCompany()?.name} · ${money(dues.amount)}. Энэ нь банкны төлбөр хийдэггүй. Төлсөн баримтын мэдээллийг МАЗХ шалгаж баталгаажуулна.',
               style: const TextStyle(
                 fontSize: 11,
                 color: Color(0xFF63758B),
@@ -678,7 +706,8 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
           GoldButton(
             label: 'Шалгуулахаар илгээх',
             icon: Icons.send_outlined,
-            onPressed: () {
+            busy: busy,
+            onPressed: () async {
               if (reference.text.trim().isEmpty || paidDate.text.isEmpty) {
                 showToast(
                   context,
@@ -686,10 +715,18 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
                 );
                 return;
               }
-              state.submitReceipt(
+              setState(() => busy = true);
+              final error = await state.submitReceipt(
+                year: year,
                 reference: reference.text,
                 paidDate: paidDate.text,
               );
+              if (!context.mounted) return;
+              setState(() => busy = false);
+              if (error != null) {
+                showToast(context, error);
+                return;
+              }
               Navigator.pop(context);
               showToast(context, 'Баримтын мэдээлэл илгээгдлээ');
             },

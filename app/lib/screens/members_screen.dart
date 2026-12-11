@@ -26,15 +26,30 @@ class _MembersScreenState extends State<MembersScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final company = state.currentCompany();
-    final dues = state.fee(company, state.memberYear);
-    final due = state.dueSummary(company);
+    final dues = state.fee(state.memberYear);
+    final due = state.dueSummary();
     final companies = state.filteredCompanies();
+    final meLoad = state.loadState('me');
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(19, 19, 19, 26),
+    return RefreshList(
+      onRefresh: () => Future.wait([state.loadMe(), state.loadCompanies()]),
       children: [
         const PageHeader(),
-        if (state.session.isHr && company != null) ...[
+        if (state.session.isHr && (company == null || !meLoad.loaded))
+          LoadGate(
+            load: meLoad,
+            isEmpty: true,
+            empty: const SizedBox.shrink(),
+            onRetry: state.loadMe,
+            children: const [],
+          )
+        else if (state.session.isHr && company != null) ...[
+          if (meLoad.error != null)
+            ErrorBlock(
+              message: meLoad.error!,
+              onRetry: state.loadMe,
+              compact: true,
+            ),
           Container(
             padding: const EdgeInsets.all(21),
             decoration: BoxDecoration(
@@ -131,7 +146,11 @@ class _MembersScreenState extends State<MembersScreen> {
                 ),
                 Row(
                   children: [
-                    for (final year in [2025, 2026, 2027])
+                    for (final year in [
+                      state.seasonYear - 1,
+                      state.seasonYear,
+                      state.seasonYear + 1,
+                    ])
                       Padding(
                         padding: const EdgeInsets.only(left: 7),
                         child: GestureDetector(
@@ -226,7 +245,27 @@ class _MembersScreenState extends State<MembersScreen> {
                         height: 1.75,
                       ),
                     ),
-                  if (dues.status != 'paid') ...[
+                  if (dues.status == 'pending')
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF5DF),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFFE6AC)),
+                      ),
+                      child: Text(
+                        'Илгээсэн баримт МАЗХ-д хянагдаж байна'
+                        '${dues.paidDate.isEmpty ? '' : ' (төлсөн огноо: ${dues.paidDate})'}.',
+                        style: const TextStyle(
+                          color: Color(0xFF825F25),
+                          fontSize: 11,
+                          height: 1.6,
+                        ),
+                      ),
+                    )
+                  else if (dues.status != 'paid') ...[
                     Text.rich(
                       TextSpan(
                         children: [
@@ -318,79 +357,92 @@ class _MembersScreenState extends State<MembersScreen> {
           onChanged: state.setMemberSearch,
         ),
         const SizedBox(height: 10),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: companies.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Байгууллага олдсонгүй',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xFF8492A2)),
-                  ),
-                )
-              : Column(
-                  children: [
-                    for (final c in companies)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFECF2F9),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                c.name.isEmpty ? '?' : c.name.characters.first,
-                                style: const TextStyle(
-                                  color: Color(0xFF315277),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 13,
+        if (companies.isEmpty &&
+            (state.loadState('companies').loading ||
+                state.loadState('companies').error != null))
+          LoadGate(
+            load: state.loadState('companies'),
+            isEmpty: true,
+            empty: const SizedBox.shrink(),
+            onRetry: state.loadCompanies,
+            children: const [],
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(15),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: companies.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Байгууллага олдсонгүй',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFF8492A2)),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (final c in companies)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECF2F9),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  c.name.isEmpty
+                                      ? '?'
+                                      : c.name.characters.first,
+                                  style: const TextStyle(
+                                    color: Color(0xFF315277),
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    c.name,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      c.name,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  const Text(
-                                    'МАЗХ-ны гишүүн байгууллагын жишээ жагсаалт',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF8C9AAC),
+                                    const SizedBox(height: 4),
+                                    const Text(
+                                      'МАЗХ-ны гишүүн байгууллага',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: Color(0xFF8C9AAC),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            const Icon(
-                              Icons.check,
-                              size: 15,
-                              color: Color(0xFF1B9C70),
-                            ),
-                          ],
+                              const Icon(
+                                Icons.check,
+                                size: 15,
+                                color: Color(0xFF1B9C70),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-        ),
+                    ],
+                  ),
+          ),
       ],
     );
   }

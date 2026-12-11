@@ -31,8 +31,8 @@ class _EventsScreenState extends State<EventsScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final list = state.filteredEvents();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(19, 19, 19, 26),
+    return RefreshList(
+      onRefresh: state.loadEvents,
       children: [
         const PageHeader(),
         _SearchBox(
@@ -84,11 +84,21 @@ class _EventsScreenState extends State<EventsScreen> {
           ),
         ),
         SectionTitle(title: 'Арга хэмжээ (${list.length})'),
-        if (list.isEmpty)
-          const EmptyState(emoji: '🔎', text: 'Тохирох арга хэмжээ олдсонгүй.')
-        else
-          for (final e in list)
-            EventCard(event: e, onTap: () => state.showEvent(e.id)),
+        LoadGate(
+          load: state.loadState('events'),
+          isEmpty: list.isEmpty,
+          empty: EmptyState(
+            emoji: '🔎',
+            text: state.events.isEmpty
+                ? 'Одоогоор арга хэмжээ нийтлэгдээгүй байна.'
+                : 'Тохирох арга хэмжээ олдсонгүй.',
+          ),
+          onRetry: state.loadEvents,
+          children: [
+            for (final e in list)
+              EventCard(event: e, onTap: () => state.showEvent(e.id)),
+          ],
+        ),
       ],
     );
   }

@@ -112,8 +112,9 @@ All need an admin token except login.
 | GET | `/events` | – | `?category=&q=` |
 | GET | `/events/:id` | – | Number, or the app's old id such as `ev-sports` |
 | GET | `/notices` | optional | `members` notices appear only with a company token |
-| GET | `/sports/:kind` | – | `?year=` → info + matches |
-| GET | `/me` | HR | Company + dues |
+| GET | `/sports/:kind` | – | `?year=` → `{ kind, year, seasonYear, info, matches }` |
+| GET | `/companies` | – | `?q=` → active member companies, `{ id, name }` only |
+| GET | `/me` | HR | `{ company, seasonYear, dues }`. Dues always include `SEASON_YEAR` − 1, `SEASON_YEAR` and + 1; years without a record come back as `unset` with the 2,500,000 ₮ fee and `id: null` |
 | GET | `/registrations` | HR | Own registrations |
 | POST | `/registrations` | HR | `{ eventId, sportKind?, teamName, gender, captain, phone, note, players }` |
 | PUT | `/registrations/:id` | HR | Own and `pending` only. Send any of `teamName, gender, captain, phone, note, players`; the event and sport cannot change |

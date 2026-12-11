@@ -1,16 +1,13 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'api.dart';
 import 'models.dart';
-import 'seed.dart';
 import 'theme.dart';
 
-const dbKey = 'mra-connect-demo-v2';
-const sessionKey = 'mra-hr-session-v9';
+/// Context-гүй газраас (жишээ нь 401 үед) мэдэгдэл харуулахад
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({
@@ -26,161 +23,263 @@ class AppScope extends InheritedNotifier<AppState> {
   }
 }
 
+class Session {
+  final bool isHr;
+  const Session(this.isHr);
+  bool get isGuest => !isHr;
+}
+
+/// Нэг өгөгдлийн (events, notices, ...) ачааллын төлөв
+class LoadState {
+  bool loading = false;
+  bool loaded = false;
+  String? error;
+}
+
 class AppState extends ChangeNotifier {
-  late AppDb db;
-  Session session = Session();
+  final ApiClient api;
+
+  // ---- Серверээс ----
+  List<MraEvent> events = [];
+  List<Notice> notices = [];
+  List<Company> companies = [];
+  Company? company;
+  List<DuesEntry> dues = [];
+  List<Registration> registrations = [];
+
+  /// '$kind-$year' → тухайн оны мэдээлэл, тоглолтууд
+  final Map<String, SportSeason> sportSeasons = {};
+
+  /// Серверийн SEASON_YEAR (/me эсвэл /sports хариунаас шинэчлэгдэнэ)
+  int seasonYear = 2026;
+
+  final Map<String, LoadState> _loads = {};
+
+  // ---- Дэлгэцийн төлөв ----
   String currentTab = 'home';
   String lastTab = 'events';
-  String? activeEvent;
+  int? activeEvent;
   int sportYear = 2026;
   String? sportKind;
-  String sportZone = 'A';
-  String sportStage = 'zones';
   int heroIndex = 0;
   String eventFilter = 'all';
   String eventSearch = '';
   String memberSearch = '';
   int memberYear = 2027;
-  String? pendingEvent;
+  int? pendingEvent;
   String? pendingSport;
 
-  SharedPreferences? _prefs;
+  AppState({ApiClient? api}) : api = api ?? ApiClient() {
+    this.api.onUnauthorized = _onUnauthorized;
+  }
 
-  static Future<AppState> load() async {
-    final state = AppState();
-    await state._init();
+  static Future<AppState> load({ApiClient? api}) async {
+    final state = AppState(api: api);
+    await state.api.loadToken();
+    state.refreshAll();
     return state;
   }
 
-  Future<void> _init() async {
-    _prefs = await SharedPreferences.getInstance();
-    final raw = _prefs?.getString(dbKey);
-    if (raw != null) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map &&
-            decoded['events'] is List &&
-            decoded['companies'] is List) {
-          db = AppDb.fromJson(Map<String, dynamic>.from(decoded));
-        } else {
-          db = makeSeed();
-        }
-      } catch (_) {
-        db = makeSeed();
-      }
-    } else {
-      db = makeSeed();
-    }
-    _migrate();
-    final sessionRaw = _prefs?.getString(sessionKey);
-    if (sessionRaw != null) {
-      try {
-        session = Session.fromJson(
-          Map<String, dynamic>.from(jsonDecode(sessionRaw) as Map),
-        );
-      } catch (_) {
-        session = Session();
-      }
-    }
-    await save();
-  }
+  Session get session => Session(api.hasToken);
 
-  void _migrate() {
-    if (db.sportInfo.isEmpty) db.sportInfo = seedSportInfo();
-    db.sportMatches.putIfAbsent('billiards', () => []);
-    db.sportMatches.putIfAbsent('darts', () => []);
-    db.sportMatches.putIfAbsent('basketball', () => []);
-    db.sportMatches.putIfAbsent('volleyball', () => []);
-    db.version = 5;
-  }
+  LoadState loadState(String key) => _loads.putIfAbsent(key, LoadState.new);
 
-  Future<void> save() async {
-    final prefs = _prefs ?? await SharedPreferences.getInstance();
-    _prefs = prefs;
-    await prefs.setString(dbKey, jsonEncode(db.toJson()));
-    await prefs.setString(sessionKey, jsonEncode(session.toJson()));
-  }
-
-  void _touch() {
-    save();
+  Future<void> _run(String key, Future<void> Function() body) async {
+    final s = loadState(key);
+    s.loading = true;
+    s.error = null;
     notifyListeners();
+    try {
+      await body();
+      s.loaded = true;
+    } on ApiException catch (e) {
+      s.error = e.message;
+    } catch (e) {
+      s.error = 'Алдаа гарлаа: $e';
+    } finally {
+      s.loading = false;
+      notifyListeners();
+    }
   }
 
-  MraEvent? eventById(String? id) {
+  void _onUnauthorized() {
+    _clearHr();
+    loadNotices();
+    notifyListeners();
+    messengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        toastBar('Нэвтрэх хугацаа дууссан. HR эрхээр дахин нэвтэрнэ үү.'),
+      );
+  }
+
+  void _clearHr() {
+    company = null;
+    dues = [];
+    registrations = [];
+    pendingEvent = null;
+    pendingSport = null;
+    _loads.remove('me');
+    _loads.remove('regs');
+  }
+
+  // ---- Ачаалах ----
+
+  Future<void> refreshAll() => Future.wait([
+    loadEvents(),
+    loadNotices(),
+    if (session.isHr) ...[loadMe(), loadRegistrations()],
+  ]);
+
+  Future<void> loadEvents() => _run('events', () async {
+    final data = await api.get('/events');
+    events = [for (final e in asList(data['items'])) MraEvent.fromJson(e)];
+  });
+
+  /// Нэг арга хэмжээг шинэчилнэ (дэлгэрэнгүй дэлгэц)
+  Future<void> loadEvent(int id) => _run('event:$id', () async {
+    final event = MraEvent.fromJson(asMap(await api.get('/events/$id')));
+    final i = events.indexWhere((e) => e.id == id);
+    if (i >= 0) {
+      events[i] = event;
+    } else {
+      events.add(event);
+    }
+  });
+
+  Future<void> loadNotices() => _run('notices', () async {
+    final data = await api.get('/notices');
+    notices = [for (final n in asList(data['items'])) Notice.fromJson(n)];
+  });
+
+  Future<void> loadCompanies() => _run('companies', () async {
+    final data = await api.get('/companies');
+    companies = [for (final c in asList(data['items'])) Company.fromJson(c)];
+  });
+
+  Future<void> loadMe() async {
+    if (!session.isHr) return;
+    await _run('me', () async {
+      final data = asMap(await api.get('/me'));
+      company = Company.fromJson(asMap(data['company']));
+      dues = [for (final d in asList(data['dues'])) DuesEntry.fromJson(d)];
+      _setSeason(data['seasonYear']);
+    });
+  }
+
+  Future<void> loadRegistrations() async {
+    if (!session.isHr) return;
+    await _run('regs', () async {
+      final data = await api.get('/registrations');
+      registrations = [
+        for (final r in asList(data['items'])) Registration.fromJson(r),
+      ];
+    });
+  }
+
+  /// 4 спортын тухайн оны мэдээлэл, тоглолт
+  Future<void> loadSports(int year) => _run('sports:$year', () async {
+    final results = await Future.wait([
+      for (final t in sportTypes)
+        api.get('/sports/${t.id}', query: {'year': '$year'}),
+    ]);
+    for (var i = 0; i < sportTypes.length; i++) {
+      final data = asMap(results[i]);
+      sportSeasons['${sportTypes[i].id}-$year'] = SportSeason.fromJson(data);
+      _setSeason(data['seasonYear']);
+    }
+  });
+
+  void _setSeason(dynamic value) {
+    if (value is! int || value == seasonYear) return;
+    final follow = sportYear == seasonYear;
+    final followMember = memberYear == seasonYear + 1;
+    seasonYear = value;
+    if (follow) sportYear = value;
+    if (followMember) memberYear = value + 1;
+  }
+
+  // ---- Уншигч ----
+
+  MraEvent? eventById(int? id) {
     if (id == null) return null;
-    for (final e in db.events) {
+    for (final e in events) {
       if (e.id == id) return e;
     }
     return null;
   }
 
-  Company? companyById(String? id) {
-    if (id == null) return null;
-    for (final c in db.companies) {
-      if (c.id == id) return c;
+  MraEvent? get sportsEvent {
+    for (final e in events) {
+      if (e.isSports) return e;
     }
     return null;
   }
 
-  Company? currentCompany() => companyById(session.companyId);
+  Company? currentCompany() => company;
 
-  List<Registration> myRegs() =>
-      db.registrations.where((r) => r.companyId == session.companyId).toList();
+  List<Registration> myRegs() => registrations;
 
-  List<Registration> regsForEvent(String eventId) =>
-      myRegs().where((r) => r.eventId == eventId).toList();
+  List<Registration> regsForEvent(int eventId) =>
+      registrations.where((r) => r.eventId == eventId).toList();
 
-  DuesEntry fee(Company? company, int year) =>
-      company?.dues['$year'] ?? DuesEntry();
+  /// Энэ улиралд тухайн спортод илгээсэн багууд
+  List<Registration> regsForSport(String kind) => registrations
+      .where(
+        (r) =>
+            r.eventKind == 'sports' &&
+            r.sportKind == kind &&
+            (r.sportYear ?? seasonYear) == seasonYear,
+      )
+      .toList();
 
-  DueSummary dueSummary(Company? company) {
-    final entries = company?.dues.entries.toList() ?? [];
-    final paid = entries.where((e) => e.value.status == 'paid').toList()
-      ..sort((a, b) => int.parse(b.key).compareTo(int.parse(a.key)));
+  DuesEntry fee(int year) {
+    for (final d in dues) {
+      if (d.year == year) return d;
+    }
+    return DuesEntry(year: year);
+  }
+
+  DueSummary dueSummary() {
+    final paid = dues.where((d) => d.status == 'paid').toList()
+      ..sort((a, b) => b.year.compareTo(a.year));
     final next =
-        entries
-            .where(
-              (e) => e.value.dueDate.isNotEmpty && e.value.status != 'paid',
-            )
-            .toList()
-          ..sort((a, b) => a.value.dueDate.compareTo(b.value.dueDate));
+        dues.where((d) => d.dueDate.isNotEmpty && d.status != 'paid').toList()
+          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    // Төлсөн бол дараагийн хугацааг сервер paidDate + 1 жилээр тооцдог
+    final nextFromPaid = paid.isNotEmpty ? paid.first.dueDate : '';
     String lastText = 'Төлөлтийн мэдээлэл алга';
     if (paid.isNotEmpty) {
       final last = paid.first;
-      var date = last.value.paidDate;
-      if (date.isEmpty) {
-        final match = RegExp(
-          r'\d{4}\.\d{2}\.\d{2}',
-        ).firstMatch(last.value.reference);
-        date = match?.group(0) ?? 'Огноо оруулаагүй';
-      }
-      lastText = '${last.key} оны татвар · $date';
+      final date = last.paidDate.isEmpty ? 'Огноо оруулаагүй' : last.paidDate;
+      lastText = '${last.year} оны татвар · $date';
     }
     return DueSummary(
       last: lastText,
       next: next.isNotEmpty
-          ? next.first.value.dueDate
-          : 'Тов хараахан үүсээгүй',
+          ? next.first.dueDate
+          : (nextFromPaid.isNotEmpty ? nextFromPaid : 'Тов хараахан үүсээгүй'),
     );
   }
 
-  String sportState(String id) =>
-      db.sportInfo[id]?.status ?? sportById(id)?.state ?? 'completed';
+  SportSeason? sportSeason(String kind, int year) =>
+      sportSeasons['$kind-$year'];
 
-  SportInfo sportInfoFor(String id) =>
-      db.sportInfo[id] ?? SportInfo(status: sportState(id));
+  String sportState(String kind) =>
+      sportSeason(kind, seasonYear)?.info.status ?? 'completed';
+
+  SportInfo sportInfoFor(String kind) =>
+      sportSeason(kind, seasonYear)?.info ?? const SportInfo();
 
   bool canRegister(MraEvent event) =>
       ['demo-open', 'open', 'interest'].contains(event.status);
 
-  List<MraEvent> featuredEvents() {
-    final open = db.events.where((e) => e.status != 'completed').toList();
-    return open.take(4).toList();
-  }
+  List<MraEvent> featuredEvents() =>
+      events.where((e) => e.status != 'completed').take(4).toList();
 
   List<MraEvent> filteredEvents() {
     final q = eventSearch.toLowerCase();
-    return db.events.where((e) {
+    return events.where((e) {
       final catOk = eventFilter == 'all' || e.category == eventFilter;
       final searchOk =
           q.isEmpty ||
@@ -191,15 +290,16 @@ class AppState extends ChangeNotifier {
 
   List<Company> filteredCompanies() {
     final q = memberSearch.toLowerCase();
-    return db.companies
+    return companies
         .where((c) => c.name.toLowerCase().contains(q))
         .take(80)
         .toList();
   }
 
-  List<Notice> visibleNotices() => db.notices
-      .where((n) => n.audience == 'public' || session.role != 'guest')
-      .toList();
+  /// Сервер зочинд зөвхөн нийтийн мэдэгдэл буцаадаг
+  List<Notice> visibleNotices() => notices;
+
+  // ---- Навигаци ----
 
   void showTab(String tab) {
     activeEvent = null;
@@ -207,23 +307,27 @@ class AppState extends ChangeNotifier {
     lastTab = tab;
     eventSearch = '';
     notifyListeners();
+    if (tab == 'members' && !loadState('companies').loaded) loadCompanies();
   }
 
-  void showEvent(String id) {
-    if (eventById(id) == null) return;
+  void showEvent(int id) {
+    final event = eventById(id);
+    if (event == null) return;
     lastTab = currentTab;
     activeEvent = id;
-    if (id == 'ev-sports') {
-      sportYear = 2026;
+    if (event.isSports) {
+      sportYear = seasonYear;
       sportKind = null;
-      sportZone = 'A';
-      sportStage = 'zones';
+      loadSports(seasonYear);
+    } else {
+      loadEvent(id);
     }
     notifyListeners();
   }
 
   void backEvent() {
-    if (activeEvent == 'ev-sports' && sportKind != null) {
+    final event = eventById(activeEvent);
+    if (event != null && event.isSports && sportKind != null) {
       sportKind = null;
       notifyListeners();
       return;
@@ -260,76 +364,68 @@ class AppState extends ChangeNotifier {
 
   void setSportYear(int year) {
     sportYear = year;
-    sportZone = 'A';
-    sportStage = 'zones';
     notifyListeners();
+    if (!loadState('sports:$year').loaded) loadSports(year);
   }
 
   void setSportKind(String? id) {
     sportKind = id;
-    sportZone = 'A';
-    sportStage = 'zones';
     notifyListeners();
   }
 
-  void setSportZone(String zone) {
-    sportZone = zone;
-    notifyListeners();
-  }
+  // ---- Үйлдэл: алдааны мессеж буцаана, амжилттай бол null ----
 
-  void setSportStage(String stage) {
-    sportStage = stage;
-    notifyListeners();
-  }
-
-  String? login(String username, String password) {
-    final user = username.trim().toLowerCase();
-    Company? match;
-    for (final c in db.companies) {
-      if (c.username.toLowerCase() == user && c.password == password) {
-        match = c;
-        break;
-      }
+  Future<String?> _act(Future<void> Function() body) async {
+    try {
+      await body();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
     }
-    if (match == null) return 'HR нэвтрэх нэр эсвэл код буруу байна.';
-    session = Session(role: 'hr', companyId: match.id);
-    _touch();
-    return null;
   }
 
-  void logout() {
-    session = Session();
-    pendingEvent = null;
-    pendingSport = null;
-    _touch();
+  Future<String?> login(String username, String password) => _act(() async {
+    final data = asMap(
+      await api.post('/auth/login', {
+        'username': username.trim(),
+        'password': password,
+      }),
+    );
+    await api.setToken('${data['token']}');
+    company = Company.fromJson(asMap(data['company']));
+    notifyListeners();
+    await Future.wait([loadMe(), loadRegistrations(), loadNotices()]);
+  });
+
+  Future<void> logout() async {
+    await api.setToken(null);
+    _clearHr();
     showTab('profile');
+    await loadNotices();
   }
 
-  /// Returns a user-facing block reason, or null if registration can open.
-  String? registerBlockReason(String eventId, [String? selectedSport]) {
-    if (eventId == 'ev-sports' &&
+  /// Арга хэмжээ, спорт нээлттэй эсэх. 'guest', 'dues' эсвэл шалтгаан; null бол болно.
+  /// Сервер ч мөн адил шалгана.
+  String? registerBlockReason(int? eventId, [String? selectedSport]) {
+    final event = eventById(eventId);
+    if (event != null &&
+        event.isSports &&
         (selectedSport == null ||
-            !['basketball', 'volleyball'].contains(selectedSport) ||
+            !teamSportKinds.contains(selectedSport) ||
             sportState(selectedSport) != 'open')) {
       return 'Энэ спортын бүртгэл нээлттэй биш байна.';
     }
-    final event = eventById(eventId);
     if (event == null || !canRegister(event)) {
       return 'Энэ арга хэмжээний бүртгэл нээлттэй биш байна.';
     }
     if (session.isGuest) return 'guest';
-    if (event.requiresDues) {
-      final dues = fee(currentCompany(), 2026);
-      if (dues.status != 'paid') {
-        return 'dues';
-      }
-    }
+    if (event.requiresDues && fee(seasonYear).status != 'paid') return 'dues';
     return null;
   }
 
-  void submitRegistration({
-    required String eventId,
-    String? regId,
+  Future<String?> saveRegistration({
+    required int eventId,
+    Registration? existing,
     String? sportKind,
     required String teamName,
     required String gender,
@@ -337,61 +433,43 @@ class AppState extends ChangeNotifier {
     required String phone,
     required String note,
     required List<Player> players,
-  }) {
-    final event = eventById(eventId);
-    final company = currentCompany();
-    if (event == null || company == null || session.role != 'hr') return;
-    Registration? existing;
-    if (regId != null) {
-      for (final r in db.registrations) {
-        if (r.id == regId) existing = r;
-      }
+  }) => _act(() async {
+    final body = {
+      'teamName': teamName.trim(),
+      'gender': gender,
+      'captain': captain.trim(),
+      'phone': phone.trim(),
+      'note': note,
+      'players': [for (final p in players) p.toJson()],
+    };
+    if (existing != null) {
+      await api.put('/registrations/${existing.id}', body);
+    } else {
+      await api.post('/registrations', {
+        'eventId': eventId,
+        'sportKind': ?sportKind,
+        ...body,
+      });
     }
-    existing ??= Registration(
-      id: 'reg${++db.nextId}',
-      eventId: event.id,
-      companyId: session.companyId!,
-      companyName: company.name,
-      createdAt: mnDate(),
-    );
-    if (!db.registrations.contains(existing)) {
-      db.registrations.insert(0, existing);
-    }
-    existing
-      ..teamName = teamName.trim()
-      ..gender = gender
-      ..captain = captain.trim()
-      ..phone = phone.trim()
-      ..note = note
-      ..players = players
-      ..status = 'pending';
-    if (event.id == 'ev-sports') {
-      existing.sportKind = existing.sportKind ?? sportKind;
-      existing.sportYear = 2026;
-    }
-    _touch();
-  }
+    await loadRegistrations();
+  });
 
-  void cancelRegistration(String id) {
-    db.registrations.removeWhere(
-      (r) => r.id == id && r.companyId == session.companyId,
-    );
-    _touch();
-  }
+  Future<String?> cancelRegistration(int id) => _act(() async {
+    await api.delete('/registrations/$id');
+    await loadRegistrations();
+  });
 
-  void submitReceipt({required String reference, required String paidDate}) {
-    final company = currentCompany();
-    if (company == null) return;
-    final current = fee(company, memberYear);
-    company.dues['$memberYear'] = DuesEntry(
-      amount: current.amount,
-      status: 'pending',
-      reference: reference,
-      paidDate: paidDate,
-      dueDate: current.dueDate,
-    );
-    _touch();
-  }
+  Future<String?> submitReceipt({
+    required int year,
+    required String reference,
+    required String paidDate,
+  }) => _act(() async {
+    await api.post('/dues/$year/receipt', {
+      'reference': reference.trim(),
+      'paidDate': paidDate,
+    });
+    await loadMe();
+  });
 
   Future<void> shareEvent(MraEvent event) async {
     final text =
@@ -406,23 +484,23 @@ class AppState extends ChangeNotifier {
   }
 }
 
+SnackBar toastBar(String message) => SnackBar(
+  content: Text(
+    message,
+    textAlign: TextAlign.center,
+    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+  ),
+  backgroundColor: const Color(0xFF153352),
+  behavior: SnackBarBehavior.floating,
+  margin: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+  duration: const Duration(milliseconds: 3400),
+);
+
 void showToast(BuildContext context, String message) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
-      ),
-      backgroundColor: const Color(0xFF153352),
-      behavior: SnackBarBehavior.floating,
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 30),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      duration: const Duration(milliseconds: 3400),
-    ),
-  );
+  messenger.showSnackBar(toastBar(message));
 }
 
 InputDecoration mraInput(String? hint) {
@@ -452,12 +530,16 @@ class GoldButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final IconData? icon;
   final bool wide;
+
+  /// Хүсэлт явж байхад: дарах боломжгүй, эргэлддэг дүрс
+  final bool busy;
   const GoldButton({
     super.key,
     required this.label,
     this.onPressed,
     this.icon,
     this.wide = true,
+    this.busy = false,
   });
 
   @override
@@ -466,12 +548,21 @@ class GoldButton extends StatelessWidget {
       width: wide ? double.infinity : null,
       height: 46,
       child: FilledButton.icon(
-        onPressed: onPressed,
-        icon: Icon(
-          icon ?? Icons.arrow_forward,
-          size: 17,
-          color: MraColors.navy,
-        ),
+        onPressed: busy ? null : onPressed,
+        icon: busy
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: MraColors.navy,
+                ),
+              )
+            : Icon(
+                icon ?? Icons.arrow_forward,
+                size: 17,
+                color: MraColors.navy,
+              ),
         label: Text(
           label,
           style: const TextStyle(
@@ -482,6 +573,7 @@ class GoldButton extends StatelessWidget {
         ),
         style: FilledButton.styleFrom(
           backgroundColor: MraColors.gold,
+          disabledBackgroundColor: MraColors.gold.withValues(alpha: 0.6),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
