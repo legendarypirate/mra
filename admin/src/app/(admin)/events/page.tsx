@@ -18,7 +18,7 @@ export default function EventsPage() {
   const regs = useFetchAll<Registration>("/registrations");
 
   const remove = (e: MraEvent) => {
-    if (!confirm("Энэ арга хэмжээг устгах уу? Бүртгэлүүд мөн устна.")) return;
+    if (!confirm("Энэ арга хэмжээг устгах уу? Бүртгэлтэй арга хэмжээг устгах боломжгүй.")) return;
     run(() => api(`/events/${e.id}`, { method: "DELETE" }), "Арга хэмжээ устгагдлаа");
   };
 

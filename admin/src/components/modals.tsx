@@ -178,14 +178,13 @@ function CompanyForm({ modal }: { modal: Extract<ModalState, { type: "companyFor
       <form id="companyForm" onSubmit={submit}>
         <Field name="name" label="Компанийн нэр" value={c?.name} req placeholder="Байгууллагын нэр" />
         <Field name="username" label="HR нэвтрэх нэр" value={c?.username} req placeholder="company.hr" />
-        <Field name="password" label="HR нууц код" req={!c} placeholder="6-аас дээш тэмдэгт" />
+        <Field name="password" label="HR нууц код" req={!c} placeholder="8-аас дээш тэмдэгт" />
         <div className="field-row">
           <Field name="contact" label="Холбоо барих утас" value={c?.contact} />
           <Field name="email" label="Имэйл" value={c?.email} />
         </div>
         <button className="btn gold wide" type="submit" disabled={busy}><Icon name="check" /> Хадгалах</button>
       </form>
-      <div className="demo-caution">Энэ бол туршилтын кодын бүртгэл. Бодит системд сервер, нууц үгийн хэшлэлт, эрхийн хамгаалалт шаардлагатай.</div>
     </>
   );
 }
@@ -299,7 +298,6 @@ function SportSettingsForm({ modal }: { modal: Extract<ModalState, { type: "spor
         <Field name="venue" label="Байршил" value={info.venue} req />
         <button type="submit" className="btn gold wide" disabled={busy}><Icon name="check" /> Хадгалах</button>
       </form>
-      <div className="demo-caution">Бодит МАЗХ сервертэй холбогдоогүй демо тохиргоо.</div>
     </>
   );
 }

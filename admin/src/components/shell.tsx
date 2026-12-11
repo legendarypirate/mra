@@ -74,7 +74,7 @@ function Frame({ children }: { children: ReactNode }) {
               </Link>
             ))}
             <div className="admin-side-bottom">
-              <span className="admin-connection-dot"></span> Нэг мэдээллийн сан · Demo
+              <span className="admin-connection-dot"></span> Нэг мэдээллийн сан
               <div className="small-text" style={{ color: "#9db5d4", margin: "9px 0" }}>Гишүүн компани, event, татвар, бүртгэл хоорондоо уялдана.</div>
               <button className="admin-outline" type="button" onClick={logout}><Icon name="left" size={15} /> Гарах</button>
             </div>
@@ -101,7 +101,7 @@ function Frame({ children }: { children: ReactNode }) {
                     <h1>{tab.title}</h1>
                     <p>Мэдээллийг удирдаж, хэрэглэгчийн апп дээр шууд шалгана.</p>
                   </div>
-                  <span className="admin-status-chip"><span>●</span> Демо сан идэвхтэй</span>
+                  <span className="admin-status-chip"><span>●</span> Систем идэвхтэй</span>
                 </div>
                 {children}
               </main>

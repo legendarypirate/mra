@@ -63,5 +63,6 @@ The login check here only controls what is shown. The backend checks every reque
 - Rejecting a registration asks for a reason: the backend requires one (`adminNote`).
 - Editing a company leaves «HR нууц код» empty; the server never returns passwords. Filling it in sets a new one (at least 8 characters on the server).
 - The demo login hint (`mra.admin / admin2026`) and «Демо өгөгдлийг анхны байдалд оруулах» are left out.
+- Demo wording changed to match the real backend: «Систем идэвхтэй», «Нэг мэдээллийн сан», no demo-caution notes in the company and sport forms, the password hint says «8-аас дээш тэмдэгт», and deleting an event warns that events with registrations can't be deleted.
 - JSON backup and restore use the server's backup format and need a superadmin.
 - TODO: the «Аппын шууд харагдац» live phone preview.
