@@ -5,7 +5,7 @@ const { seasonYear } = require('../../config/env');
 const { requireCompany, optionalCompany } = require('../../middleware/auth');
 const loginLimit = require('../../middleware/loginLimit');
 const { login } = require('../../services/auth');
-const { submitReceipt } = require('../../services/dues');
+const { emptyDue, submitReceipt } = require('../../services/dues');
 const { conflict, notFound } = require('../../services/errors');
 const regs = require('../../services/registrations');
 const { checkKind, getInfo, getMatches } = require('../../services/sports');
@@ -54,13 +54,29 @@ router.get('/sports/:kind', async (req, res) => {
   const kind = checkKind(req.params.kind);
   const year = queryYear(req, seasonYear);
   const [info, matches] = await Promise.all([getInfo(kind, year), getMatches(kind, year)]);
-  res.json({ kind, year, info, matches });
+  res.json({ kind, year, seasonYear, info, matches });
+});
+
+// Гишүүдийн жагсаалт: зөвхөн идэвхтэй компанийн нэр (нэвтрэх нэр, холбоо барих мэдээлэл гарахгүй)
+router.get('/companies', async (req, res) => {
+  const items = await Company.findAll({
+    where: { active: true, ...searchWhere(req, ['name']) },
+    attributes: ['id', 'name'],
+    order: [['name', 'ASC']],
+  });
+  res.json({ items: items.map(({ id, name }) => ({ id, name })) });
 });
 
 // ---- Зөвхөн HR ----
 router.get('/me', requireCompany, async (req, res) => {
-  const dues = await Due.findAll({ where: { companyId: req.company.id }, order: [['year', 'DESC']] });
-  res.json({ company: req.company, dues });
+  const rows = await Due.findAll({ where: { companyId: req.company.id }, order: [['year', 'DESC']] });
+  // Аппын харуулдаг өмнөх, одоогийн, дараагийн он: мөргүй бол 'unset' (жилийн татвар)
+  const dues = rows.map((d) => d.toJSON());
+  for (const year of [seasonYear - 1, seasonYear, seasonYear + 1]) {
+    if (!dues.some((d) => d.year === year)) dues.push(emptyDue(req.company.id, year));
+  }
+  dues.sort((a, b) => b.year - a.year);
+  res.json({ company: req.company, seasonYear, dues });
 });
 
 router.get('/registrations', requireCompany, async (req, res) => {
