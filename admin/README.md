@@ -1,6 +1,8 @@
 # MRA Connect — Admin
 
-Admin panel for the backend in `../backend`. Next.js 16 (App Router, TypeScript), Tailwind CSS 4, shadcn/ui (Radix), lucide-react, sonner, date-fns. The interface is in Mongolian.
+Admin panel for the backend in `../backend`. Next.js 16 (App Router, TypeScript) and Tailwind CSS 4 (without its preflight reset). The interface is in Mongolian.
+
+The design, wording and validation follow `reference/MRA_Web_Admin_v12.html` (admin part only). Everything is read from and saved to the backend; nothing is kept in localStorage except the login token.
 
 ## Setup
 
@@ -13,7 +15,7 @@ cp .env.example .env.local
 npm run dev        # http://localhost:3160
 ```
 
-Log in with the superadmin made by the backend seed (`admin` / `SEED_ADMIN_PASSWORD`).
+Log in with the superadmin made by the backend seed (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) or by `npm run create-admin`.
 
 | Name | Meaning | Default |
 |---|---|---|
@@ -28,31 +30,39 @@ Log in with the superadmin made by the backend seed (`admin` / `SEED_ADMIN_PASSW
 
 ## Pages
 
-| Path | Page |
-|---|---|
-| `/login` | Нэвтрэх |
-| `/dashboard` | Хянах самбар — totals, quick approve and reject (with confirmation) |
-| `/companies`, `/companies/:id` | Гишүүн компаниуд — edit, reset password, dues by year |
-| `/dues` | Гишүүнчлэлийн татвар — check receipts; the amount is entered or confirmed when approving |
-| `/events` | Арга хэмжээ — table or cards, image upload |
-| `/registrations` | Бүртгэлүүд — details, edit team and players, approve, reject, CSV |
-| `/notices` | Мэдэгдэл |
-| `/sports` | Спорт — info and match scores |
-| `/admins` | Админууд — superadmin only |
+| Path | Page | In the reference HTML |
+|---|---|---|
+| `/login` | Удирдлагын систем | `renderAdminLogin()` |
+| `/dashboard` | Ерөнхий самбар | `adminOverview()`, `adminStats()` |
+| `/events` | Арга хэмжээ | `adminEventTable()` |
+| `/sports` | Спорт / тоглолт | `adminSports()` |
+| `/registrations` | Бүртгэлүүд | `adminRegistrations()` |
+| `/fees` | Жилийн гишүүний татвар | `adminFees()` |
+| `/companies` | Компани / HR | `adminCompanies()` |
+| `/notices` | Мэдээ, мэдэгдэл | `adminNotices()` |
+| `/reports` | Тайлан / өгөгдөл | `adminReports()` |
 
-Every admin can change their own password from the name menu in the top bar («Нууц үг солих»).
+The selected dues year (2025–2028, starts at 2027 as in the HTML) is shared by the dashboard, companies, fees and reports pages.
 
 ## Code
 
+- `src/app/mra.css` — the reference HTML's CSS, copied unchanged (admin rules only). Change the look here.
+- `src/components/icon-sprite.ts`, `icon.tsx` — the HTML's `#i-*` SVG icons and `icon()`.
+- `src/components/shell.tsx` — sidebar (with the pending-registration badge), top bar, phone menu, logout, login check.
+- `src/components/admin-context.tsx` — selected dues year and the open modal.
+- `src/components/modals.tsx` — every form from `renderModal()` / `onSubmit()`, with the same checks and toast messages.
 - `src/lib/api.ts` — requests to the backend. A `401` logs the admin out.
-- `src/lib/auth.ts` — login token in localStorage, current admin.
-- `src/lib/labels.ts` — Mongolian labels and badge colors, same as `app/lib/models.dart`.
-- `src/lib/hooks.ts` — `useFetch`, `run` (action + toast), `useQuery` (filters in the URL).
-- `src/components/shell.tsx` — menu, top bar, login check.
-- `src/components/data-table.tsx` — table on wide screens, cards on phones.
-- `src/components/form-drawer.tsx` — every create/edit form, built from a list of fields.
-- `src/components/confirm.tsx` — confirm dialog.
-- `src/app/globals.css` — brand colors for light and dark mode.
+- `src/lib/hooks.ts` — `useFetch` / `useFetchAll` (loading and error state), `run` (change + reload + toast).
+- `src/lib/mra.ts` — labels, money and dues date rules from the HTML.
+- `src/lib/toast.tsx` — the HTML's single toast.
 
 The login check here only controls what is shown. The backend checks every request.
-Cache Components is off in `next.config.ts` because all data is loaded in the browser.
+
+## Differences from the reference HTML
+
+- Rejecting a registration asks for a reason: the backend requires one (`adminNote`).
+- Editing a company leaves «HR нууц код» empty; the server never returns passwords. Filling it in sets a new one (at least 8 characters on the server).
+- The demo login hint (`mra.admin / admin2026`) and «Демо өгөгдлийг анхны байдалд оруулах» are left out.
+- Demo wording changed to match the real backend: «Систем идэвхтэй», «Нэг мэдээллийн сан», no demo-caution notes in the company and sport forms, the password hint says «8-аас дээш тэмдэгт», and deleting an event warns that events with registrations can't be deleted.
+- JSON backup and restore use the server's backup format and need a superadmin.
+- TODO: the «Аппын шууд харагдац» live phone preview.

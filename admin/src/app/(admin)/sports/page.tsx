@@ -1,142 +1,102 @@
 "use client";
 
+// adminSports() from the reference HTML
 import { useState } from "react";
-import { CalendarDays, MapPin, Pencil, Plus } from "lucide-react";
-import { useConfirm } from "@/components/confirm";
-import { FilterBar, SearchInput, SelectFilter } from "@/components/filters";
-import { FormDrawer, type Field } from "@/components/form-drawer";
-import { PageHeader } from "@/components/page-header";
-import { DeleteButton, EditButton } from "@/components/row-actions";
-import { EmptyState, ErrorState } from "@/components/states";
-import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAdminState } from "@/components/admin-context";
+import { Icon } from "@/components/icon";
+import { AdminPanel } from "@/components/reg-table";
+import { Loaded } from "@/components/states";
 import { api } from "@/lib/api";
-import { run, useFetch, useQuery } from "@/lib/hooks";
-import { eventStatusOptions, sportName, sportOptions, stageOptions, thisYear, yearOptions } from "@/lib/labels";
-import type { SportInfo, SportMatch } from "@/lib/types";
-import { cn } from "@/lib/utils";
-
-const infoFields: Field[] = [
-  { name: "status", label: "Төлөв", type: "select", options: eventStatusOptions },
-  { name: "date", label: "Огноо" },
-  { name: "venue", label: "Байршил" },
-];
-const matchFields: Field[] = [
-  { name: "stage", label: "Шат", type: "select", options: stageOptions, half: true },
-  { name: "zone", label: "Зон", half: true, placeholder: "A", hint: "Зоны тоглолтод бөглөнө." },
-  { name: "teamA", label: "Баг 1", required: true, half: true },
-  { name: "scoreA", label: "Оноо", type: "number", required: true, half: true },
-  { name: "teamB", label: "Баг 2", required: true, half: true },
-  { name: "scoreB", label: "Оноо", type: "number", required: true, half: true },
-  { name: "when", label: "Хэзээ", placeholder: "2026.12.05 14:00" },
-];
-
-function MatchRow({ match: m, actions }: { match: SportMatch; actions: React.ReactNode }) {
-  const win = (a: number, b: number) => cn("min-w-0 flex-1 break-words", a > b && "font-bold");
-  return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-sm">
-      <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
-        <span className={cn(win(m.scoreA, m.scoreB), "text-right")}>{m.teamA}</span>
-        <span className="shrink-0 rounded-md bg-muted px-2.5 py-1 font-bold tabular-nums">{m.scoreA} : {m.scoreB}</span>
-        <span className={win(m.scoreB, m.scoreA)}>{m.teamB}</span>
-      </div>
-      <span className="w-36 text-muted-foreground">{m.when}</span>
-      <div className="ml-auto flex gap-1">{actions}</div>
-    </li>
-  );
-}
+import { run, useFetch, useFetchAll, useLoad } from "@/lib/hooks";
+import { badgeClass, sportById, sportTypes, stageShort, statusName } from "@/lib/mra";
+import type { Registration, SportInfo, SportKind, SportMatch } from "@/lib/types";
 
 export default function SportsPage() {
-  const { get, set } = useQuery();
-  const kind = get("kind", "billiards");
-  const year = get("year", String(thisYear));
-  const q = get("q").toLowerCase();
-  const stage = get("stage");
-  const base = `/sports/${encodeURIComponent(kind)}`;
-  const info = useFetch<SportInfo>(`${base}/info?year=${encodeURIComponent(year)}`);
-  const matches = useFetch<{ items: SportMatch[] }>(`${base}/matches?year=${encodeURIComponent(year)}`);
-  const [editInfo, setEditInfo] = useState(false);
-  const [editing, setEditing] = useState<SportMatch | "new" | null>(null);
-  const confirm = useConfirm();
-  const current = editing && editing !== "new" ? editing : undefined;
+  const { openModal } = useAdminState();
+  const [kind, setKind] = useState<SportKind>("basketball");
+  const t = sportById(kind)!;
+  const infos = useLoad<SportInfo[]>("sport-infos", () => Promise.all(sportTypes.map((x) => api<SportInfo>(`/sports/${x.id}/info`))));
+  const regs = useFetchAll<Registration>("/registrations");
+  const matches = useFetch<{ items: SportMatch[] }>(`/sports/${kind}/matches`);
 
-  const shown = matches.data?.items.filter((m) => (!stage || m.stage === stage) && (!q || `${m.teamA} ${m.teamB}`.toLowerCase().includes(q)));
-  const groups = stageOptions
-    .map((s) => ({ ...s, rows: shown?.filter((m) => m.stage === s.value) ?? [] }))
-    .filter((s) => s.rows.length);
-
-  async function remove(m: SportMatch) {
-    if (!(await confirm({ title: "Тоглолт устгах уу?", description: `${m.teamA} – ${m.teamB}` }))) return;
-    if (await run(() => api(`${base}/matches/${m.id}`, { method: "DELETE" }), "Тоглолт устгагдлаа.")) matches.reload();
-  }
-  const actions = (m: SportMatch) => <><EditButton onClick={() => setEditing(m)} /><DeleteButton onClick={() => remove(m)} /></>;
+  const removeMatch = (m: SportMatch) => {
+    if (!confirm("Тоглолтыг устгах уу?")) return;
+    run(() => api(`/sports/${kind}/matches/${m.id}`, { method: "DELETE" }));
+  };
 
   return (
-    <>
-      <PageHeader title="Спорт">
-        <SelectFilter label="Он" value={year} onChange={(y) => set({ year: y })} options={yearOptions} />
-        <Button size="lg" onClick={() => setEditing("new")}><Plus />Тоглолт нэмэх</Button>
-      </PageHeader>
-      <Tabs value={kind} onValueChange={(k) => set({ kind: k, q: "", stage: "" })} className="mb-4">
-        <div className="overflow-x-auto"><TabsList className="h-10!">{sportOptions.map((s) => <TabsTrigger key={s.value} value={s.value} className="px-3">{s.label}</TabsTrigger>)}</TabsList></div>
-      </Tabs>
-
-      <section className="mb-6 rounded-xl border bg-card p-4">
-        {info.error ? <ErrorState message={info.error} retry={info.reload} /> : !info.data ? <Skeleton className="h-12" /> : (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <h2 className="font-semibold">{sportName(kind)} {year}</h2>
-            <StatusBadge status={info.data.status} />
-            <span className="flex items-center gap-2 text-sm"><CalendarDays className="size-4 text-muted-foreground" />{info.data.date || "—"}</span>
-            <span className="flex items-center gap-2 text-sm"><MapPin className="size-4 text-muted-foreground" />{info.data.venue || "—"}</span>
-            <Button variant="outline" className="ml-auto" onClick={() => setEditInfo(true)}><Pencil />Мэдээлэл засах</Button>
-          </div>
-        )}
-      </section>
-
-      <FilterBar>
-        <SearchInput key={kind} value={get("q")} onChange={(v) => set({ q: v })} placeholder="Багийн нэр…" />
-        <SelectFilter label="Шат" value={stage} onChange={(s) => set({ stage: s })} all="Бүх шат" options={stageOptions} />
-      </FilterBar>
-
-      {matches.error ? <ErrorState message={matches.error} retry={matches.reload} />
-        : !shown ? <div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
-          : !groups.length ? <div className="rounded-xl border bg-card"><EmptyState title="Тоглолт алга." /></div>
-            : groups.map((g) => (
-              <section key={g.value} className="mb-5 overflow-hidden rounded-xl border bg-card">
-                <h2 className="border-b bg-muted/60 px-4 py-2.5 font-semibold">{g.label}</h2>
-                {g.value === "zones" ? (
-                  [...new Set(g.rows.map((m) => m.zone))].sort().map((zone) => (
-                    <div key={zone} className="border-b last:border-b-0">
-                      <h3 className="px-4 pt-3 text-sm font-semibold text-muted-foreground">{zone ? `${zone} зон` : "Зон тодорхойгүй"}</h3>
-                      <ul>{g.rows.filter((m) => m.zone === zone).map((m) => <MatchRow key={m.id} match={m} actions={actions(m)} />)}</ul>
+    <Loaded states={[infos, regs]}>
+      {() => {
+        // Season year: what the server answers for info without ?year=
+        const season = infos.data![0].year;
+        const seasonRegs = regs.data!.filter((r) => r.sportYear === season);
+        const approved = seasonRegs.filter((r) => r.sportKind === t.id && r.status === "approved");
+        return (
+          <>
+            <AdminPanel title={`${season} оны спортын төрлүүд`}>
+              <div className="admin-sports-grid">
+                {sportTypes.map((x, i) => {
+                  const s = infos.data![i];
+                  const n = seasonRegs.filter((r) => r.sportKind === x.id);
+                  return (
+                    <div className="admin-sport-tile" key={x.id}>
+                      <div className="flex-line"><h3>{x.emoji} {x.name}</h3><span className={`pill ${badgeClass(s.status)}`}>{statusName(s.status)}</span></div>
+                      <div className="small-text">{s.date} · {s.venue}</div>
+                      <div className="admin-tile-count"><strong>{n.length}</strong> багийн бүртгэл <b>{n.filter((r) => r.status === "approved").length} батлагдсан</b></div>
+                      <button className="btn soft small" type="button" onClick={() => openModal({ type: "sportSettings", kind: x.id, info: s })}><Icon name="edit" size={14} /> Тов / төлөв засах</button>
+                      <button className="btn ghost small" type="button" onClick={() => setKind(x.id)}>Тоглолтууд <Icon name="chevron" size={14} /></button>
                     </div>
-                  ))
-                ) : <ul className="divide-y">{g.rows.map((m) => <MatchRow key={m.id} match={m} actions={actions(m)} />)}</ul>}
-              </section>
-            ))}
-
-      <FormDrawer
-        open={editInfo && !!info.data}
-        onClose={() => setEditInfo(false)}
-        onSaved={info.reload}
-        title={`${sportName(kind)} ${year}`}
-        description="Тэмцээний мэдээлэл"
-        fields={infoFields}
-        initial={{ ...info.data }}
-        onSubmit={(body) => api(`${base}/info?year=${year}`, { method: "PUT", body })}
-      />
-      <FormDrawer
-        open={!!editing}
-        onClose={() => setEditing(null)}
-        onSaved={matches.reload}
-        title={current ? "Тоглолт засах" : "Тоглолт нэмэх"}
-        description={`${sportName(kind)} · ${year} он`}
-        fields={matchFields}
-        initial={current ? { ...current } : { stage: stage || "zones", zone: "A", scoreA: 0, scoreB: 0 }}
-        onSubmit={(body) => (current ? api(`${base}/matches/${current.id}`, { method: "PUT", body }) : api(`${base}/matches?year=${year}`, { method: "POST", body }))}
-      />
-    </>
+                  );
+                })}
+              </div>
+            </AdminPanel>
+            <AdminPanel title={`Зон, оноо, bracket — ${t.name}`}>
+              <div className="flex-line admin-section-actions">
+                <div>
+                  <span className="small-text">{approved.length} батлагдсан баг · {matches.data?.items.length ?? 0} тоглолт</span>
+                  <p className="small-text">Тоглолтын оноог оруулахад апп дээрх 2026 оны хэсэгт шууд харагдана.</p>
+                </div>
+                <button className="btn gold small" type="button" disabled={approved.length < 2} onClick={() => openModal({ type: "matchForm", kind: t.id })}><Icon name="plus" size={14} /> Тоглолт нэмэх</button>
+              </div>
+              <div className="admin-filter">
+                {sportTypes.map((x) => (
+                  <button key={x.id} type="button" className={`btn ${x.id === t.id ? "gold" : "soft"} small`} onClick={() => setKind(x.id)}>{x.emoji} {x.name}</button>
+                ))}
+              </div>
+              {approved.length < 2 && <div className="admin-help">Эхлээд HR-аас ирсэн 2 буюу түүнээс олон багийн бүртгэлийг батална. Дараа нь тоглолт нэмнэ.</div>}
+              <Loaded states={[matches]}>
+                {() => (
+                  <div style={{ overflow: "auto" }}>
+                    <table className="data-table">
+                      <thead><tr><th>Шат / Зон</th><th>А баг</th><th>Оноо</th><th>Б баг</th><th>Огноо</th><th>Үйлдэл</th></tr></thead>
+                      <tbody>
+                        {matches.data!.items.length ? matches.data!.items.map((m) => (
+                          <tr key={m.id}>
+                            <td>{stageShort(m.stage)} {m.zone || ""}</td>
+                            <td>{m.teamA || "—"}</td>
+                            <td><b>{Number(m.scoreA)} : {Number(m.scoreB)}</b></td>
+                            <td>{m.teamB || "—"}</td>
+                            <td>{m.when || "—"}</td>
+                            <td>
+                              <div className="actions">
+                                <button className="btn soft small" type="button" onClick={() => openModal({ type: "matchForm", kind: t.id, match: m })}>Засах</button>
+                                <button className="btn danger small" type="button" onClick={() => removeMatch(m)}>Устгах</button>
+                              </div>
+                            </td>
+                          </tr>
+                        )) : <tr><td colSpan={6}>Одоогоор тоглолт оруулаагүй.</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Loaded>
+            </AdminPanel>
+            <AdminPanel title="2025 оны архив">
+              <p className="small-text">2025 оны A–D зон болон bracket нь өмнөх аппын туршилтын жишиг өгөгдөл бөгөөд бодит тэмцээний архив биш. 2026 оны шинэ тоглолтуудыг дээрх удирдлагаар оруулна.</p>
+            </AdminPanel>
+          </>
+        );
+      }}
+    </Loaded>
   );
 }

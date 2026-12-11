@@ -1,11 +1,13 @@
 const router = require('express').Router();
 const { Op } = require('sequelize');
 const { Company, Due, Registration } = require('../../models');
-const { DUE_STATUSES } = require('../../config/constants');
-const { emptyDue, changeDue } = require('../../services/dues');
+const { DUE_STATUSES, DUE_STATUS_LABELS } = require('../../config/constants');
+const { seasonYear } = require('../../config/env');
+const { emptyDue, changeDue, duesForYear } = require('../../services/dues');
+const { toCsv } = require('../../services/csv');
 const { conflict } = require('../../services/errors');
 const {
-  validate, amountRule, passwordRule, parseYear, queryEnum, searchWhere, paginate, findOr404,
+  validate, amountRule, passwordRule, parseYear, queryEnum, queryYear, searchWhere, paginate, findOr404,
 } = require('../../services/validate');
 
 const schema = {
@@ -32,6 +34,23 @@ router.get('/', async (req, res) => {
     where: { ...searchWhere(req, ['name', 'username', 'contact', 'email']), ...(active && { active: active === 'true' }) },
     order: [['id', 'ASC']],
   }));
+});
+
+// HTML export-company: компани + сонгосон оны татвар. ?year= (үндсэн нь SEASON_YEAR), ?q=, ?active=
+// /:id-ээс өмнө байх ёстой
+router.get('/export', async (req, res) => {
+  const year = queryYear(req, seasonYear);
+  const active = queryEnum(req, 'active', ['true', 'false']);
+  const rows = await duesForYear(year, {
+    where: { ...searchWhere(req, ['name', 'username', 'contact', 'email']), ...(active && { active: active === 'true' }) },
+  });
+  const header = ['ID', 'Компани', 'HR нэвтрэх нэр', 'Холбоо барих', 'И-мэйл', 'Идэвхтэй', `${year} татвар ₮`, `${year} төлөв`];
+  const csv = toCsv([header, ...rows.map(({ company: c, ...d }) => [
+    c.id, c.name, c.username, c.contact, c.email, c.active ? 'Тийм' : 'Үгүй', d.amount, DUE_STATUS_LABELS[d.status],
+  ])]);
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="companies-${year}.csv"`);
+  res.send(csv);
 });
 
 router.get('/:id', async (req, res) => {

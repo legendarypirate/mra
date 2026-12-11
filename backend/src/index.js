@@ -12,7 +12,9 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', trustProxy);
 app.use(cors({ origin: corsOrigins.length ? corsOrigins : true }));
-app.use(express.json({ limit: '1mb' }));
+// Нөөц сэргээх замд том файл ирнэ: тэр router админ эрх шалгасны дараа өөрийн (том) хязгаартай уншина
+const json = express.json({ limit: '1mb' });
+app.use((req, res, next) => (req.path === '/api/admin/backup/import' ? next() : json(req, res, next)));
 
 app.use('/uploads', express.static(uploadDir, {
   index: false,

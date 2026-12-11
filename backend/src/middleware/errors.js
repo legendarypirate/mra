@@ -16,6 +16,10 @@ function status(err) {
       return [409, err.fields?.username ? 'Энэ нэвтрэх нэр бүртгэлтэй байна.' : 'Ийм мэдээлэл аль хэдийн бүртгэлтэй байна.'];
     case 'SequelizeForeignKeyConstraintError':
       return [409, 'Холбоотой мэдээлэл байгаа тул энэ үйлдлийг хийх боломжгүй.'];
+    // ON DELETE RESTRICT-ийн зөрчил (23001)-ийг Sequelize ерөнхий DatabaseError гэж өгдөг
+    case 'SequelizeDatabaseError':
+      if (err.original?.code === '23001') return [409, 'Холбоотой мэдээлэл байгаа тул энэ үйлдлийг хийх боломжгүй.'];
+      break;
     case 'SequelizeValidationError':
       return [400, 'Илгээсэн мэдээлэл буруу байна.'];
     default:

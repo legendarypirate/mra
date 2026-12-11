@@ -1,62 +1,71 @@
 "use client";
 
+// adminCompanies() from the reference HTML
 import { useState } from "react";
-import Link from "next/link";
-import { KeyRound, Plus } from "lucide-react";
-import { useConfirm } from "@/components/confirm";
-import { DataTable, Pagination } from "@/components/data-table";
-import { FilterBar, SearchInput, SelectFilter } from "@/components/filters";
-import { PageHeader } from "@/components/page-header";
-import { DeleteButton, EditButton } from "@/components/row-actions";
-import { ActiveBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
-import { api, toQuery } from "@/lib/api";
-import { run, useFetch, useQuery } from "@/lib/hooks";
-import type { Company, Page } from "@/lib/types";
-import { CompanyDrawer, PasswordDrawer } from "./company-drawers";
+import { useAdminState } from "@/components/admin-context";
+import { Icon } from "@/components/icon";
+import { AdminPanel } from "@/components/reg-table";
+import { Loaded } from "@/components/states";
+import { api } from "@/lib/api";
+import { exportCompanies } from "@/lib/exports";
+import { run, useFetchAll } from "@/lib/hooks";
+import { badgeClass, feeLabel, money } from "@/lib/mra";
+import type { Company, Due } from "@/lib/types";
 
 export default function CompaniesPage() {
-  const { get, set } = useQuery();
-  const list = useFetch<Page<Company>>(`/companies${toQuery({ q: get("q"), active: get("active"), page: get("page", "1"), limit: 15 })}`);
-  const [editing, setEditing] = useState<Company | "new" | null>(null);
-  const [resetting, setResetting] = useState<Company | null>(null);
-  const confirm = useConfirm();
+  const { feeYear, openModal } = useAdminState();
+  const [search, setSearch] = useState("");
+  const companies = useFetchAll<Company>("/companies");
+  const dues = useFetchAll<Due>(`/dues?year=${feeYear}`);
 
-  async function remove(c: Company) {
-    if (!(await confirm({ title: "Компани устгах уу?", description: `${c.name} бүрмөсөн устана.` }))) return;
-    if (await run(() => api(`/companies/${c.id}`, { method: "DELETE" }), "Компани устгагдлаа.")) list.reload();
-  }
+  const remove = (c: Company) => {
+    if (!confirm(c.name + " байгууллагыг устгах уу?")) return;
+    // The server refuses a company with registrations or dues history and says why
+    run(() => api(`/companies/${c.id}`, { method: "DELETE" }), "Компани устгагдлаа");
+  };
 
   return (
-    <>
-      <PageHeader title="Гишүүн компаниуд"><Button size="lg" onClick={() => setEditing("new")}><Plus />Компани нэмэх</Button></PageHeader>
-      <FilterBar>
-        <SearchInput value={get("q")} onChange={(q) => set({ q })} placeholder="Нэр, нэвтрэх нэр, и-мэйл…" />
-        <SelectFilter label="Төлөв" value={get("active")} onChange={(active) => set({ active })} all="Бүх төлөв" options={[{ value: "true", label: "Идэвхтэй" }, { value: "false", label: "Идэвхгүй" }]} />
-      </FilterBar>
-      <DataTable
-        {...list}
-        rows={list.data?.items}
-        rowKey={(c) => c.id}
-        empty="Компани олдсонгүй."
-        columns={[
-          { header: "Компани", cell: (c) => <Link href={`/companies/${c.id}`} className="font-medium underline-offset-4 hover:underline">{c.name}</Link> },
-          { header: "Нэвтрэх нэр", cell: (c) => c.username },
-          { header: "Холбоо барих", cell: (c) => c.contact || "—" },
-          { header: "И-мэйл", cell: (c) => c.email || "—" },
-          { header: "Төлөв", cell: (c) => <ActiveBadge active={c.active} /> },
-        ]}
-        actions={(c) => (
-          <>
-            <Button variant="ghost" size="icon" aria-label="Нууц үг солих" title="Нууц үг солих" onClick={() => setResetting(c)}><KeyRound /></Button>
-            <EditButton onClick={() => setEditing(c)} />
-            <DeleteButton onClick={() => remove(c)} />
-          </>
-        )}
-      />
-      <Pagination data={list.data} onPage={(p) => set({ page: String(p) })} />
-      <CompanyDrawer company={editing} onClose={() => setEditing(null)} onSaved={list.reload} />
-      <PasswordDrawer company={resetting} onClose={() => setResetting(null)} />
-    </>
+    <AdminPanel title="Компани / HR нэвтрэх эрх">
+      <div className="admin-filter">
+        <input id="adminCompanySearch" placeholder="Компанийн нэр, HR нэрээр хайх..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <button className="btn gold small" type="button" onClick={() => openModal({ type: "companyForm" })}><Icon name="plus" size={14} /> Компани нэмэх</button>
+        <button className="btn soft small" type="button" onClick={exportCompanies}><Icon name="download" size={14} /> CSV</button>
+      </div>
+      <Loaded states={[companies, dues]}>
+        {() => {
+          const q = search.toLowerCase();
+          const list = companies.data!.filter((c) => c.name.toLowerCase().includes(q) || c.username.toLowerCase().includes(q));
+          const fee = (id: number) => dues.data!.find((d) => d.companyId === id);
+          return (
+            <div style={{ overflow: "auto" }}>
+              <table className="data-table">
+                <thead><tr><th>Байгууллага</th><th>HR нэвтрэх нэр</th><th>{feeYear} оны татвар</th><th>Төлөв</th><th>Удирдлага</th></tr></thead>
+                <tbody>
+                  {list.map((c) => {
+                    const f = fee(c.id);
+                    const status = f?.status ?? "unset";
+                    return (
+                      <tr key={c.id}>
+                        <td><b>{c.name}</b><div className="small-text">ID: {c.id}</div></td>
+                        <td>{c.username}</td>
+                        <td>{money(f?.amount ?? 0)}</td>
+                        <td><span className={`pill ${badgeClass(status)}`}>{feeLabel(status)}</span></td>
+                        <td>
+                          <div className="actions">
+                            <button className="btn soft small" type="button" onClick={() => openModal({ type: "companyForm", company: c })}>HR засах</button>
+                            <button className="btn soft small" type="button" onClick={() => openModal({ type: "duesForm", companyId: c.id, companyName: c.name })}>Татвар</button>
+                            <button className="btn danger small" type="button" onClick={() => remove(c)}>Устгах</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        }}
+      </Loaded>
+    </AdminPanel>
   );
 }

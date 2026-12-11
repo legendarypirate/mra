@@ -2,8 +2,10 @@ const router = require('express').Router();
 const { SportInfo, SportMatch } = require('../../models');
 const { EVENT_STATUSES, MATCH_STAGES } = require('../../config/constants');
 const { seasonYear } = require('../../config/env');
-const { checkKind, getInfo, getMatches } = require('../../services/sports');
-const { notFound } = require('../../services/errors');
+const {
+  checkKind, getInfo, getMatches, matchJson, teamInclude, checkMatchTeams,
+} = require('../../services/sports');
+const { bad, notFound } = require('../../services/errors');
 const { validate, parseId, queryYear } = require('../../services/validate');
 
 const infoSchema = {
@@ -13,11 +15,12 @@ const infoSchema = {
 };
 
 const score = (label) => ({ label, type: 'number', min: 0, max: 100000 });
+// Багийг нэрээр биш, батлагдсан бүртгэлийн id-аар сонгоно (HTML matchForm)
 const matchSchema = {
   stage: { label: 'Шат', enum: MATCH_STAGES },
   zone: { label: 'Зон', max: 20 },
-  teamA: { label: 'А баг', required: true },
-  teamB: { label: 'Б баг', required: true },
+  teamARegId: { label: 'А баг', type: 'int', required: true },
+  teamBRegId: { label: 'Б баг', type: 'int', required: true },
   scoreA: score('А багийн оноо'),
   scoreB: score('Б багийн оноо'),
   when: { label: 'Хэзээ' },
@@ -31,7 +34,7 @@ router.param('kind', (req, res, next, kind) => {
 const key = (req) => ({ sportKind: req.params.kind, year: queryYear(req, seasonYear) });
 
 async function findMatch(req) {
-  const match = await SportMatch.findOne({ where: { id: parseId(req.params.id), sportKind: req.params.kind } });
+  const match = await SportMatch.findOne({ where: { id: parseId(req.params.id), sportKind: req.params.kind }, include: teamInclude });
   if (!match) throw notFound('Тоглолт олдсонгүй.');
   return match;
 }
@@ -56,14 +59,25 @@ router.get('/:kind/matches', async (req, res) => {
 });
 
 router.post('/:kind/matches', async (req, res) => {
-  res.status(201).json(await SportMatch.create({ ...validate(req.body, matchSchema), ...key(req) }));
+  const data = validate(req.body, matchSchema);
+  const where = key(req);
+  const names = await checkMatchTeams(where.sportKind, where.year, data.teamARegId, data.teamBRegId);
+  const match = await SportMatch.create({ ...data, ...names, ...where });
+  res.status(201).json(matchJson(await match.reload({ include: teamInclude })));
 });
 
-router.get('/:kind/matches/:id', async (req, res) => res.json(await findMatch(req)));
+router.get('/:kind/matches/:id', async (req, res) => res.json(matchJson(await findMatch(req))));
 
 router.put('/:kind/matches/:id', async (req, res) => {
   const match = await findMatch(req);
-  res.json(await match.update(validate(req.body, matchSchema, { partial: true })));
+  const data = validate(req.body, matchSchema, { partial: true });
+  // Аль нэг багийг сольсон ч, өмнө нь нэрээр оруулсан тоглолтыг засаж байгаа ч хоёр багийг дахин шалгана
+  const teamARegId = data.teamARegId ?? match.teamARegId;
+  const teamBRegId = data.teamBRegId ?? match.teamBRegId;
+  if (!teamARegId || !teamBRegId) throw bad('Хоёр багийн бүртгэлийг сонгоно уу.');
+  const names = await checkMatchTeams(match.sportKind, match.year, teamARegId, teamBRegId);
+  await match.update({ ...data, teamARegId, teamBRegId, ...names });
+  res.json(matchJson(await match.reload({ include: teamInclude })));
 });
 
 router.delete('/:kind/matches/:id', async (req, res) => {

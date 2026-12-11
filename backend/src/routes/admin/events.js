@@ -10,8 +10,6 @@ const schema = {
   subtitle: { label: 'Дэд гарчиг' },
   category: { label: 'Ангилал', enum: EVENT_CATEGORIES, required: true },
   kind: { label: 'Төрөл' },
-  theme: { label: 'Загвар' },
-  emoji: { label: 'Эможи', max: 32 },
   date: { label: 'Огноо' },
   venue: { label: 'Байршил' },
   status: { label: 'Төлөв', enum: EVENT_STATUSES },
@@ -23,6 +21,26 @@ const schema = {
   requiresDues: { label: 'Татвар шаардах', type: 'bool' },
   sortOrder: { label: 'Дараалал', type: 'int' },
 };
+
+// MRA_Web_Admin_v12.html eventForm: загвар, эможиг ангилал + төрлөөс гаргана (гараар өгөхгүй)
+function look(category, kind) {
+  const theme = kind === 'sports' ? 'sport'
+    : kind === 'basketball' ? 'ball'
+      : kind === 'volleyball' ? 'volley'
+        : category === 'training' ? 'study'
+          : category === 'travel' ? 'expo'
+            : 'road';
+  const emoji = kind === 'sports' ? '🏆'
+    : kind === 'billiards' ? '🎱'
+      : kind === 'darts' ? '🎯'
+        : kind === 'basketball' ? '🏀'
+          : kind === 'volleyball' ? '🏐'
+            : category === 'training' ? '📚'
+              : category === 'travel' ? '✈️'
+                : category === 'expo' ? '🛣️'
+                  : '📣';
+  return { theme, emoji };
+}
 
 router.get('/', async (req, res) => {
   const category = queryEnum(req, 'category', EVENT_CATEGORIES);
@@ -36,12 +54,24 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => res.json(await findOr404(Event, req.params.id)));
 
 router.post('/', async (req, res) => {
-  res.status(201).json(await Event.create(validate(req.body, schema)));
+  const data = validate(req.body, schema);
+  res.status(201).json(await Event.create({
+    // HTML шиг: товч тайлбар өгөөгүй бол дэд гарчгийг ашиглана
+    summary: data.subtitle ?? '',
+    ...data,
+    ...look(data.category, data.kind ?? ''),
+  }));
 });
 
+// Ангилал эсвэл төрлийг өөрчилсөн үед л загвар/эможиг дахин гаргана; seed-ийн гар утгыг хадгална
 router.put('/:id', async (req, res) => {
   const event = await findOr404(Event, req.params.id);
-  res.json(await event.update(validate(req.body, schema, { partial: true })));
+  const data = validate(req.body, schema, { partial: true });
+  const recompute = 'category' in data || 'kind' in data;
+  res.json(await event.update({
+    ...data,
+    ...(recompute && look(data.category ?? event.category, data.kind ?? event.kind)),
+  }));
 });
 
 router.delete('/:id', async (req, res) => {

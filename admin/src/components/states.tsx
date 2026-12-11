@@ -1,23 +1,28 @@
-import type { ReactNode } from "react";
-import { Inbox, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
+// Loading and error boxes in the reference HTML's .empty style
+export function Loading() {
+  return <div className="empty" role="status">Ачаалж байна…</div>;
+}
 
-export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+export function ErrorBox({ message, retry }: { message: string; retry?: () => void }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-4 py-14 text-center">
-      <span className="rounded-full bg-muted p-3 text-muted-foreground"><Inbox className="size-6" /></span>
-      <p className="text-sm text-muted-foreground">{title}</p>
-      {children}
+    <div className="empty" role="alert" style={{ color: "#c04e59" }}>
+      {message}
+      {retry && (
+        <div style={{ marginTop: 12 }}>
+          <button className="btn soft small" type="button" onClick={retry}>Дахин оролдох</button>
+        </div>
+      )}
     </div>
   );
 }
 
-export function ErrorState({ message, retry }: { message: string; retry: () => void }) {
-  return (
-    <div role="alert" className="flex flex-col items-center gap-3 px-4 py-14 text-center">
-      <span className="rounded-full bg-tag-red-bg p-3 text-tag-red"><TriangleAlert className="size-6" /></span>
-      <p className="text-sm">{message}</p>
-      <Button variant="outline" onClick={retry}>Дахин оролдох</Button>
-    </div>
-  );
+// Shows loading or error for one or more loads; renders children only when all are ready
+export function Loaded({ states, children }: {
+  states: { loading: boolean; error?: string; reload: () => void }[];
+  children: () => React.ReactNode;
+}) {
+  const failed = states.find((s) => s.error);
+  if (failed) return <ErrorBox message={failed.error!} retry={() => states.forEach((s) => s.error && s.reload())} />;
+  if (states.some((s) => s.loading)) return <Loading />;
+  return <>{children()}</>;
 }
