@@ -13,7 +13,6 @@ export type Due = {
 
 export type Company = {
   id: number; name: string; username: string; contact: string; email: string; active: boolean; createdAt: string;
-  dues?: Due[];
 };
 
 export type EventCategory = "sport" | "travel" | "training" | "expo" | "other";
@@ -30,21 +29,23 @@ export type Registration = {
   id: number; eventId: number; companyId: number; status: RegStatus; teamName: string; gender: string;
   captain: string; phone: string; note: string; players: { name: string; sub: string }[];
   sportKind: SportKind | null; sportYear: number | null; adminNote: string; createdAt: string;
-  company: { id: number; name: string; username: string; contact: string; email: string };
-  event: { id: number; code: string | null; title: string; category: EventCategory; kind: string; status: EventStatus };
+  company: { id: number; name: string; username: string; contact: string; email: string } | null;
+  event: { id: number; code: string | null; title: string; category: EventCategory; kind: string; status: EventStatus } | null;
 };
 
 export type Notice = {
-  id: number; title: string; body: string; date: string; audience: "public" | "hr"; official: boolean; published: boolean;
+  id: number; title: string; body: string; date: string; audience: "public" | "members"; official: boolean; published: boolean;
 };
 
 export type SportInfo = { id: number | null; sportKind: SportKind; year: number; status: EventStatus; date: string; venue: string };
 export type MatchStage = "zones" | "quarter" | "semi" | "final";
 export type SportMatch = {
   id: number; sportKind: SportKind; year: number; stage: MatchStage; zone: string;
+  teamARegId: number | null; teamBRegId: number | null;
   teamA: string; teamB: string; scoreA: number; scoreB: number; when: string;
 };
 
 export type Dashboard = {
-  year: number; companies: number; openEvents: number; pendingRegistrations: number; pendingReceipts: number; duesCollected: number;
+  year: number; companies: number; events: number; openEvents: number; pendingRegistrations: number; pendingReceipts: number;
+  paidCount: number; duesCollected: number; unpaid: { companyId: number; name: string; amount: number; dueDate: string }[];
 };
