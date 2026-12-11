@@ -27,7 +27,7 @@ export default function ReportsPage() {
     } catch {
       return toast("JSON бүтэц тохирохгүй байна");
     }
-    if (!confirm("Одоогийн демо мэдээллийг нөөц дэх өгөгдлөөр солих уу?")) return;
+    if (!confirm("Одоогийн мэдээллийг нөөц дэх өгөгдлөөр солих уу?")) return;
     setBusy(true);
     const ok = await run(() => api("/backup/import", { method: "POST", body: next }), "Нөөц сэргээгдлээ");
     setBusy(false);
@@ -37,7 +37,7 @@ export default function ReportsPage() {
   return (
     <>
       <AdminPanel title="Өгөгдөл / тайлан">
-        <p className="small-text">Бүртгэл, байгууллага, татварын мэдээллийг CSV-ээр татах, демо сангаа JSON хэлбэрээр нөөцлөх боломжтой.</p>
+        <p className="small-text">Бүртгэл, байгууллага, татварын мэдээллийг CSV-ээр татах, мэдээллийн сангаа JSON хэлбэрээр нөөцлөх боломжтой.</p>
         <div className="admin-report-grid">
           <button type="button" onClick={exportRegistrations}><Icon name="users" size={25} /><b>Бүртгэлийн тайлан</b><span>CSV татах</span></button>
           <button type="button" onClick={exportCompanies}><Icon name="building" size={25} /><b>Байгууллагын тайлан</b><span>CSV татах</span></button>
@@ -46,7 +46,7 @@ export default function ReportsPage() {
         </div>
       </AdminPanel>
       <AdminPanel title="Нөөцөөс сэргээх">
-        <p className="small-text">Демо орчны JSON нөөцийг ачаалж бүх бүртгэл, компани, арга хэмжээг сэргээнэ. Нөөцгүй бол өмнөх өгөгдөл буцаагдахгүй.</p>
+        <p className="small-text">JSON нөөцийг ачаалж бүх бүртгэл, компани, арга хэмжээг сэргээнэ. Нөөцгүй бол өмнөх өгөгдөл буцаагдахгүй.</p>
         <div className="admin-restore">
           <input type="file" id="adminBackupFile" ref={file} accept="application/json,.json" />
           <button className="btn soft" type="button" disabled={busy} onClick={restore}>Нөөц сэргээх</button>
