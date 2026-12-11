@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../models.dart';
-import '../sport_demo.dart';
 import '../widgets/ui.dart';
 import 'dialogs.dart';
 
@@ -13,8 +12,12 @@ class SportScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final type = sportById(state.sportKind);
-    return ListView(
+    return RefreshList(
       padding: EdgeInsets.zero,
+      onRefresh: () => Future.wait([
+        state.loadSports(state.sportYear),
+        state.loadRegistrations(),
+      ]),
       children: [
         const _SportCover(),
         Padding(
@@ -182,16 +185,16 @@ class _YearSwitch extends StatelessWidget {
       child: Row(
         children: [
           _YearBtn(
-            year: 2026,
+            year: state.seasonYear,
             caption: 'Бүртгэл, мэдээ',
-            selected: state.sportYear == 2026,
-            onTap: () => state.setSportYear(2026),
+            selected: state.sportYear == state.seasonYear,
+            onTap: () => state.setSportYear(state.seasonYear),
           ),
           _YearBtn(
-            year: 2025,
-            caption: 'Зон, үр дүн / Демо',
-            selected: state.sportYear == 2025,
-            onTap: () => state.setSportYear(2025),
+            year: state.seasonYear - 1,
+            caption: 'Архив',
+            selected: state.sportYear == state.seasonYear - 1,
+            onTap: () => state.setSportYear(state.seasonYear - 1),
           ),
         ],
       ),
@@ -268,13 +271,26 @@ class _Overview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final year2026 = state.sportYear == 2026;
+    final year2026 = state.sportYear == state.seasonYear;
+    final load = state.loadState('sports:${state.sportYear}');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _YearSwitch(),
+        if (load.error != null)
+          ErrorBlock(
+            message: load.error!,
+            onRetry: () => state.loadSports(state.sportYear),
+            compact: true,
+          )
+        else if (load.loading && !load.loaded)
+          const LinearProgressIndicator(
+            minHeight: 2,
+            color: Color(0xFFF8BC50),
+            backgroundColor: Color(0xFFE9EDF4),
+          ),
         Text(
-          year2026 ? 'ЭНЭ ЖИЛИЙН ХӨТӨЛБӨР' : '2025 ОНЫ АРХИВ',
+          year2026 ? 'ЭНЭ ЖИЛИЙН ХӨТӨЛБӨР' : '${state.sportYear} ОНЫ АРХИВ',
           style: const TextStyle(
             fontSize: 9,
             letterSpacing: 1.1,
@@ -284,7 +300,7 @@ class _Overview extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          year2026 ? '4 спортын төрөл' : 'Демо тэмцээний үр дүн',
+          year2026 ? '4 спортын төрөл' : '${state.sportYear} оны спортын архив',
           style: const TextStyle(
             fontSize: 21,
             fontWeight: FontWeight.w800,
@@ -294,8 +310,8 @@ class _Overview extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           year2026
-              ? 'Биллиард, дартс дууссан. Сагс болон волейболд багийн бүртгэлийн демо нээлттэй.'
-              : '2025 оны жишээ тоглолтын оноо, 4 зон, шалгарсан 8 баг, хасагдах шатны явцыг сонгоод үзээрэй.',
+              ? 'Биллиард, дартс дууссан. Сагс болон волейболын багийн бүртгэл нээлттэй.'
+              : '${state.sportYear} оны тоглолт, зооны оноо, bracket-ийн албан мэдээлэл нийтлэгдсэн бол төрлөө сонгоод үзнэ үү.',
           style: const TextStyle(
             fontSize: 11,
             color: Color(0xFF7A8A9C),
@@ -325,8 +341,10 @@ class _KindCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final year2025 = state.sportYear == 2025;
+    final year2025 = state.sportYear != state.seasonYear;
     final open = state.sportState(type.id) == 'open';
+    final archived =
+        state.sportSeason(type.id, state.sportYear)?.matches.length ?? 0;
     final glow = switch (type.id) {
       'basketball' => const Color(0xFFFFF2E3),
       'volleyball' => const Color(0xFFECF5FF),
@@ -370,10 +388,12 @@ class _KindCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     year2025
-                        ? 'Зон • Оноо • Bracket'
+                        ? (archived > 0
+                              ? '$archived тоглолт'
+                              : 'Архивын үр дүн хүлээгдэж байна')
                         : (open
-                              ? 'Багийн бүртгэл · Демо'
-                              : '2026 оны тэмцээн дууссан'),
+                              ? 'Багийн бүртгэл нээлттэй'
+                              : '${state.seasonYear} оны тэмцээн дууссан'),
                     style: const TextStyle(
                       fontSize: 10,
                       color: Color(0xFF8C99A8),
@@ -382,14 +402,17 @@ class _KindCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      StatusPill(
-                        label: year2025
-                            ? '2025 / Демо'
-                            : (open ? 'Бүртгэл · Демо' : 'Дууссан'),
-                        badge: year2025 ? 'blue' : (open ? 'green' : 'gray'),
+                      Flexible(
+                        child: StatusPill(
+                          label: year2025
+                              ? '${state.sportYear} он'
+                              : (open ? 'Бүртгэл нээлттэй' : 'Дууссан'),
+                          badge: year2025 ? 'blue' : (open ? 'green' : 'gray'),
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 4),
                       const Icon(
                         Icons.chevron_right,
                         size: 14,
@@ -420,21 +443,21 @@ class _RegisterTiles extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '2026 · БАГИЙН БҮРТГЭЛ',
-                      style: TextStyle(
+                      '${state.seasonYear} · БАГИЙН БҮРТГЭЛ',
+                      style: const TextStyle(
                         fontSize: 9,
                         letterSpacing: 1.1,
                         fontWeight: FontWeight.w900,
                         color: Color(0xFFB1802D),
                       ),
                     ),
-                    SizedBox(height: 6),
-                    Text(
+                    const SizedBox(height: 6),
+                    const Text(
                       'Бүртгүүлэх спорт',
                       style: TextStyle(
                         fontSize: 19,
@@ -445,7 +468,7 @@ class _RegisterTiles extends StatelessWidget {
                 ),
               ),
               const Text(
-                '● Демо нээлттэй',
+                '● Бүртгэл нээлттэй',
                 style: TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
@@ -487,12 +510,7 @@ class _RegisterTiles extends StatelessWidget {
                       child: Builder(
                         builder: (context) {
                           final mine = state.session.isHr
-                              ? state.db.registrations.where(
-                                  (r) =>
-                                      r.eventId == 'ev-sports' &&
-                                      r.companyId == state.session.companyId &&
-                                      r.sportKind == t.id,
-                                )
+                              ? state.regsForSport(t.id)
                               : const <Registration>[];
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -554,24 +572,34 @@ class _RegisterTiles extends StatelessWidget {
 
 Future<void> registerSport(BuildContext context, String sportId) async {
   final state = AppScope.of(context);
-  if (!['basketball', 'volleyball'].contains(sportId) ||
+  if (!teamSportKinds.contains(sportId) ||
       state.sportState(sportId) != 'open') {
     showToast(context, 'Энэ спортын тэмцээн дууссан.');
     return;
   }
-  final reason = state.registerBlockReason('ev-sports', sportId);
+  final eventId = state.sportsEvent?.id;
+  if (eventId == null) return;
+  final reason = state.registerBlockReason(eventId, sportId);
   if (reason == 'guest') {
-    state.pendingEvent = 'ev-sports';
+    state.pendingEvent = eventId;
     state.pendingSport = sportId;
     showToast(context, 'Бүртгүүлэхийн тулд HR эрхээр нэвтэрнэ үү.');
     await showLoginDialog(context);
+    return;
+  }
+  if (reason == 'dues') {
+    showToast(
+      context,
+      'Энэ арга хэмжээнд ${state.seasonYear} оны татвар баталгаажсан байх ёстой.',
+    );
+    state.showTab('members');
     return;
   }
   if (reason != null) {
     showToast(context, reason);
     return;
   }
-  await showRegisterDialog(context, eventId: 'ev-sports', sportKind: sportId);
+  await showRegisterDialog(context, eventId: eventId, sportKind: sportId);
 }
 
 class _SportDetail extends StatelessWidget {
@@ -622,7 +650,7 @@ class _SportDetail extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${state.sportYear} ОНЫ ${state.sportYear == 2025 ? 'ТУРШИЛТЫН АРХИВ' : 'АРГА ХЭМЖЭЭ'}',
+                    '${state.sportYear} ОНЫ ${state.sportYear != state.seasonYear ? 'АРХИВ' : 'АРГА ХЭМЖЭЭ'}',
                     style: const TextStyle(
                       fontSize: 9,
                       letterSpacing: 1.1,
@@ -645,7 +673,7 @@ class _SportDetail extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        if (state.sportYear == 2025)
+        if (state.sportYear != state.seasonYear)
           _History(type: type)
         else
           _Year2026(type: type),
@@ -664,16 +692,10 @@ class _Year2026 extends StatelessWidget {
     final info = state.sportInfoFor(type.id);
     final completed = state.sportState(type.id) == 'completed';
     final mine = state.session.isHr
-        ? state.db.registrations
-              .where(
-                (r) =>
-                    r.companyId == state.session.companyId &&
-                    r.eventId == 'ev-sports' &&
-                    r.sportKind == type.id,
-              )
-              .toList()
+        ? state.regsForSport(type.id)
         : <Registration>[];
-    final matches = state.db.sportMatches[type.id] ?? [];
+    final matches =
+        state.sportSeason(type.id, state.seasonYear)?.matches ?? const [];
 
     return Column(
       children: [
@@ -696,8 +718,8 @@ class _Year2026 extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'МАЗХ · 2026',
+                    Text(
+                      'МАЗХ · ${state.seasonYear}',
                       style: TextStyle(
                         color: Color(0xFFD1E7F4),
                         letterSpacing: 0.8,
@@ -715,7 +737,7 @@ class _Year2026 extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     StatusPill(
-                      label: completed ? 'Дууссан' : 'Бүртгэл · Демо',
+                      label: completed ? 'Дууссан' : 'Бүртгэл нээлттэй',
                       badge: completed ? 'gray' : 'green',
                     ),
                   ],
@@ -757,8 +779,8 @@ class _Year2026 extends StatelessWidget {
                   children: [
                     Text(
                       completed
-                          ? '2026 оны тэмцээн дууссан'
-                          : 'Баг бүртгүүлэх боломжтой · Демо',
+                          ? '${state.seasonYear} оны тэмцээн дууссан'
+                          : 'Баг бүртгүүлэх боломжтой',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
@@ -767,7 +789,9 @@ class _Year2026 extends StatelessWidget {
                     const SizedBox(height: 7),
                     Text(
                       completed
-                          ? 'Албан ёсны 2026 оны багийн оноо, тэмцээний үр дүн оруулаагүй. Доорх товчоор 2025 оны жишиг bracket болон зон үзнэ үү.'
+                          ? (matches.isEmpty
+                                ? 'Албан ёсны ${state.seasonYear} оны багийн оноо, тэмцээний үр дүн оруулаагүй. Доорх товчоор ${state.seasonYear - 1} оны архивыг үзнэ үү.'
+                                : 'Тоглолтын оноог доороос үзнэ үү. Доорх товчоор ${state.seasonYear - 1} оны архивыг үзнэ үү.')
                           : 'Компанийн HR нэвтэрч багийн нэр, ангилал, ахлагч, утас болон тоглогчдын нэрсээ оруулна. МАЗХ админ бүртгэлийг батална.',
                       style: const TextStyle(
                         fontSize: 11,
@@ -852,16 +876,18 @@ class _Year2026 extends StatelessWidget {
                           label: statusName(r.status),
                           badge: badgeClass(r.status),
                         ),
-                        const SizedBox(width: 6),
-                        SoftButton(
-                          label: 'Засах',
-                          onPressed: () => showRegisterDialog(
-                            context,
-                            eventId: r.eventId,
-                            registration: r,
-                            sportKind: r.sportKind,
+                        if (r.status == 'pending') ...[
+                          const SizedBox(width: 6),
+                          SoftButton(
+                            label: 'Засах',
+                            onPressed: () => showRegisterDialog(
+                              context,
+                              eventId: r.eventId,
+                              registration: r,
+                              sportKind: r.sportKind,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -875,7 +901,7 @@ class _Year2026 extends StatelessWidget {
           child: FilledButton(
             onPressed: () {
               if (completed) {
-                state.setSportYear(2025);
+                state.setSportYear(state.seasonYear - 1);
               } else {
                 registerSport(context, type.id);
               }
@@ -893,7 +919,7 @@ class _Year2026 extends StatelessWidget {
             ),
             child: Text(
               completed
-                  ? '2025 оны демо үр дүн үзэх'
+                  ? '${state.seasonYear - 1} оны архив үзэх'
                   : (state.session.isGuest
                         ? 'HR эрхээр нэвтэрч баг бүртгүүлэх'
                         : 'Баг бүртгүүлэх'),
@@ -913,13 +939,8 @@ class _LiveMatches extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    String nameOf(String id) {
-      for (final r in state.db.registrations) {
-        if (r.id == id) return r.teamName;
-      }
-      return 'Бүртгэлгүй баг';
-    }
+    // Багийн нэрийг сервер батлагдсан бүртгэлээс бөглөж өгдөг
+    String nameOf(String name) => name.isEmpty ? 'Бүртгэлгүй баг' : name;
 
     const labels = {
       'zones': 'Зоны тоглолт',
@@ -1026,6 +1047,7 @@ class _LiveMatches extends StatelessWidget {
   }
 }
 
+/// Өмнөх оны архив: серверт оруулсан тоглолтууд, байхгүй бол v12-ийн мэдээлэл
 class _History extends StatelessWidget {
   final SportType type;
   const _History({required this.type});
@@ -1033,829 +1055,40 @@ class _History extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final data = sportResults[type.id]!;
-    final group = data.groups.firstWhere((g) => g.letter == state.sportZone);
-    return Column(
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(11),
-          margin: const EdgeInsets.only(bottom: 13),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF6E4),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFEDD5A4)),
-          ),
-          child: const Text(
-            '✦ 2025 ОНЫ ЗОХИОМОЛ ДЕМО ҮР ДҮН — МАЗХ-НЫ АЛБАН ЁСНЫ МЭДЭЭЛЭЛ БИШ',
-            style: TextStyle(
-              color: Color(0xFFA27229),
-              fontSize: 9,
-              height: 1.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        Row(
-          children: const [
-            Expanded(child: _Stat('12', 'Баг')),
-            SizedBox(width: 7),
-            Expanded(child: _Stat('4', 'Зон')),
-            SizedBox(width: 7),
-            Expanded(child: _Stat('8', 'Шалгарсан')),
-            SizedBox(width: 7),
-            Expanded(child: _Stat('1', 'Аварга')),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE9EEF5),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              _SubNav(
-                label: '▦ Зоны тоглолтууд',
-                selected: state.sportStage == 'zones',
-                onTap: () => state.setSportStage('zones'),
-              ),
-              _SubNav(
-                label: '🏆 Bracket / Плэйофф',
-                selected: state.sportStage == 'bracket',
-                onTap: () => state.setSportStage('bracket'),
-              ),
-            ],
-          ),
-        ),
-        if (state.sportStage == 'zones') ...[
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              for (final g in data.groups)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: GestureDetector(
-                      onTap: () => state.setSportZone(g.letter),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: state.sportZone == g.letter
-                              ? const Color(0xFF183D67)
-                              : Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: state.sportZone == g.letter
-                                ? const Color(0xFF183D67)
-                                : const Color(0xFFE4EAF2),
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '${g.letter} Зон',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: state.sportZone == g.letter
-                                ? Colors.white
-                                : const Color(0xFF6C7E94),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _ZoneTable(group: group),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: FilledButton(
-              onPressed: () => state.setSportStage('bracket'),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFFFC356),
-                foregroundColor: const Color(0xFF142743),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text(
-                'Шалгарсан 8 багийн bracket харах',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-              ),
-            ),
-          ),
-        ] else
-          _Bracket(data: data),
-      ],
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  final String n;
-  final String label;
-  const _Stat(this.n, this.label);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE7ECF2)),
-      ),
-      child: Column(
-        children: [
-          Text(
-            n,
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF1E456E),
-            ),
-          ),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 9, color: Color(0xFF93A0AF)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SubNav extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  const _SubNav({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 38,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: const Color(0xFF193A64).withValues(alpha: 0.09),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              color: selected
-                  ? const Color(0xFF1B4168)
-                  : const Color(0xFF64778E),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ZoneTable extends StatelessWidget {
-  final SportGroup group;
-  const _ZoneTable({required this.group});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE2ECF9),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                group.letter,
-                style: const TextStyle(
-                  color: Color(0xFF205384),
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${group.letter} ЗОН',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const Text(
-                  '3 баг · 3 тоглолт · шилдэг 2 шалгарна',
-                  style: TextStyle(fontSize: 10, color: Color(0xFF90A0B1)),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: const Color(0xFFE7EDF3)),
-          ),
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFEDF2F8),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(15)),
-                ),
-                child: const Row(
-                  children: [
-                    _Th('#', flex: 1),
-                    _Th('Баг', flex: 5, align: TextAlign.left),
-                    _Th('Т', flex: 1),
-                    _Th('Х', flex: 1),
-                    _Th('Хд', flex: 1),
-                    _Th('О', flex: 2),
-                  ],
-                ),
-              ),
-              for (var i = 0; i < group.standings.length; i++)
-                Container(
-                  color: i < 2 ? const Color(0xFFF4FAF7) : Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Row(
-                    children: [
-                      _Td('${i + 1}', flex: 1),
-                      Expanded(
-                        flex: 5,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                group.standings[i].team.name,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Text(
-                                group.standings[i].team.id,
-                                style: const TextStyle(
-                                  fontSize: 9,
-                                  color: Color(0xFF9AA7B5),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      _Td(
-                        '${group.standings[i].w + group.standings[i].l}',
-                        flex: 1,
-                      ),
-                      _Td('${group.standings[i].w}', flex: 1),
-                      _Td('${group.standings[i].l}', flex: 1),
-                      Expanded(
-                        flex: 2,
-                        child: Center(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '${group.standings[i].pts}',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                if (i < 2)
-                                  const TextSpan(
-                                    text: ' ✓',
-                                    style: TextStyle(
-                                      color: Color(0xFF1A9D74),
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: Text(
-            '✓ Хасагдах шатанд шалгарсан · Ялалт = 3 оноо (демо)',
-            style: TextStyle(
-              fontSize: 9,
-              color: Color(0xFF8796A6),
-              height: 1.5,
-            ),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.only(top: 22, bottom: 10),
-          child: Text(
-            'Зоны тоглолтын оноо',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-          ),
-        ),
-        for (final g in group.games) _Fixture(game: g),
-      ],
-    );
-  }
-}
-
-class _Th extends StatelessWidget {
-  final String text;
-  final int flex;
-  final TextAlign align;
-  const _Th(this.text, {this.flex = 1, this.align = TextAlign.center});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      flex: flex,
-      child: Text(
-        text,
-        textAlign: align,
-        style: const TextStyle(
-          color: Color(0xFF75869A),
-          fontSize: 9,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _Td extends StatelessWidget {
-  final String text;
-  final int flex;
-  const _Td(this.text, {this.flex = 1});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      flex: flex,
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 10),
-      ),
-    );
-  }
-}
-
-class _Fixture extends StatelessWidget {
-  final SportGame game;
-  const _Fixture({required this.game});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE8EDF2)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  game.a.name,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  game.a.id,
-                  style: const TextStyle(fontSize: 9, color: Color(0xFFA0AAB6)),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEDF3FA),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text.rich(
-              TextSpan(
-                style: const TextStyle(color: Color(0xFF133956)),
-                children: [
-                  TextSpan(
-                    text: '${game.sa}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const TextSpan(
-                    text: ' : ',
-                    style: TextStyle(fontSize: 10, color: Color(0xFF8B9FB5)),
-                  ),
-                  TextSpan(
-                    text: '${game.sb}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  game.b.name,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  game.b.id,
-                  style: const TextStyle(fontSize: 9, color: Color(0xFFA0AAB6)),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Bracket extends StatelessWidget {
-  final SportArchive data;
-  const _Bracket({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    Widget match(SportGame g) {
-      return Container(
-        margin: const EdgeInsets.symmetric(vertical: 8),
-        padding: const EdgeInsets.all(6),
+    final matches = state.sportSeason(type.id, state.sportYear)?.matches ?? [];
+    return LoadGate(
+      load: state.loadState('sports:${state.sportYear}'),
+      isEmpty: matches.isEmpty,
+      empty: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 13),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFDFE8F1)),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: const Color(0xFFE7EDF4)),
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _BracketTeam(name: g.a.name, score: g.sa, winner: true),
-            const Divider(height: 1, color: Color(0xFFEFF3F6)),
-            _BracketTeam(name: g.b.name, score: g.sb, winner: false),
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(top: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEBF8F2),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Text(
-                '✓ ${g.a.name} дараагийн шатанд',
-                style: const TextStyle(fontSize: 8, color: Color(0xFF238A68)),
+            Text(
+              '${state.sportYear} оны ${type.name} — Архив',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 9),
+            const Text(
+              'Зоны тоглолт, онооны хүснэгт болон bracket-ийн албан ёсны мэдээлэл хараахан нийтлэгдээгүй байна.',
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.65,
+                color: Color(0xFF8290A4),
               ),
             ),
           ],
         ),
-      );
-    }
-
-    return Column(
-      children: [
-        Container(
-          margin: const EdgeInsets.only(top: 15),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE9F1FA),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Row(
-            children: [
-              Text('🏁', style: TextStyle(fontSize: 22)),
-              SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Зоноос плэйофф руу',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Text(
-                      '4 зоны эхний 2 баг = нийт 8 баг. 1/4 → 1/2 → Финал. Хожсон баг дараагийн шатанд шалгарна.',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Color(0xFF738AA0),
-                        height: 1.6,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(top: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: const Color(0xFFE6EBF2)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Зоноос шалгарсан багууд',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-              ),
-              for (final g in data.groups)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 50,
-                        child: Text(
-                          '${g.letter} ЗОН',
-                          style: const TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF7B8FA6),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          g.standings
-                              .take(2)
-                              .map((x) => x.team.name)
-                              .join('   '),
-                          style: const TextStyle(
-                            fontSize: 9,
-                            color: Color(0xFF294768),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF0F4F9),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFDFE8F2)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 180,
-                  child: Column(
-                    children: [
-                      const _RoundTitle('Шөвгийн 8', '1/4 финал'),
-                      ...data.qf.map(match),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                SizedBox(
-                  width: 180,
-                  child: Column(
-                    children: [
-                      const _RoundTitle('Шөвгийн 4', 'Хагас финал'),
-                      const SizedBox(height: 40),
-                      ...data.sf.map(match),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                SizedBox(
-                  width: 180,
-                  child: Column(
-                    children: [
-                      const _RoundTitle('Шигшээ', 'Финал'),
-                      const SizedBox(height: 90),
-                      match(data.finalMatch),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const Text(
-          '⇄ Bracket-ийг хажуу тийш гүйлгэж бүтнээр нь үзээрэй',
-          style: TextStyle(fontSize: 10, color: Color(0xFF8B9CAF)),
-        ),
-        const SizedBox(height: 16),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF1B3F64), Color(0xFF244F72)],
-            ),
-          ),
-          child: Row(
-            children: [
-              const Text('🏆', style: TextStyle(fontSize: 47)),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '2025 ОНЫ ДЕМО АВАРГА',
-                      style: TextStyle(
-                        color: Color(0xFFEECF93),
-                        fontSize: 9,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      data.champion.name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const Text(
-                      'Зоны шат → Шөвгийн 8 → Шөвгийн 4 → Финал',
-                      style: TextStyle(color: Color(0xFFB6CBDF), fontSize: 9),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(top: 12),
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE9EDF2)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '🥉 3-р байрын тоглолт',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              _Fixture(game: data.bronze),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _RoundTitle extends StatelessWidget {
-  final String title;
-  final String sub;
-  const _RoundTitle(this.title, this.sub);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF173A62),
-            ),
-          ),
-          Text(
-            sub,
-            style: const TextStyle(fontSize: 9, color: Color(0xFF8FA0B3)),
-          ),
-        ],
       ),
-    );
-  }
-}
-
-class _BracketTeam extends StatelessWidget {
-  final String name;
-  final int score;
-  final bool winner;
-  const _BracketTeam({
-    required this.name,
-    required this.score,
-    required this.winner,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              name,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: winner ? FontWeight.w800 : FontWeight.w500,
-                color: winner
-                    ? const Color(0xFF164A72)
-                    : const Color(0xFF8E9EB1),
-              ),
-            ),
-          ),
-          Text(
-            '$score',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: winner ? const Color(0xFF164A72) : const Color(0xFF8E9EB1),
-            ),
-          ),
-        ],
-      ),
+      onRetry: () => state.loadSports(state.sportYear),
+      children: [_LiveMatches(matches: matches)],
     );
   }
 }

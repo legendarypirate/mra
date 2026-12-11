@@ -24,8 +24,19 @@ cd backend && npm install && npm run migrate && npm run seed && npm run dev   # 
 cd admin && cp .env.example .env.local && npm install && npm run dev        # http://localhost:3160
 
 # 4. Mobile app (new terminal, from the repo root)
-cd app && flutter pub get && flutter run
+cd app && flutter pub get && flutter run                                   # Android emulator
 ```
+
+The app reads the API address from `--dart-define=API_URL=...`. The default `http://10.0.2.2:4100` is the host computer as seen from the Android emulator. Other targets:
+
+```bash
+# Chrome — the port must be listed in CORS_ORIGIN in backend/.env (e.g. http://localhost:3170)
+flutter run -d chrome --web-port 3170 --dart-define=API_URL=http://localhost:4100
+# A real phone on the same Wi-Fi: use the computer's LAN address
+flutter run --dart-define=API_URL=http://192.168.1.20:4100
+```
+
+Guests see events, sports, public notices and the member list. Member companies log in with the HR username and password the admin gives them; the token is kept in secure storage and the app logs out by itself when the server rejects it.
 
 `.env` and `.env.local` files are never committed. Only the `.env.example` files are in git.
 

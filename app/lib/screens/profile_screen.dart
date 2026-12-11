@@ -20,8 +20,8 @@ class ProfileScreen extends StatelessWidget {
         : 'Компанийн хүний нөөцийн эрх';
     final regs = state.myRegs();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(19, 19, 19, 26),
+    return RefreshList(
+      onRefresh: () => Future.wait([state.loadMe(), state.loadRegistrations()]),
       children: [
         const PageHeader(),
         Container(
@@ -122,8 +122,10 @@ class ProfileScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (regs.isEmpty)
-            EmptyState(
+          LoadGate(
+            load: state.loadState('regs'),
+            isEmpty: regs.isEmpty,
+            empty: EmptyState(
               emoji: '📋',
               text: 'Та одоогоор арга хэмжээнд бүртгүүлээгүй байна.',
               child: GoldButton(
@@ -131,9 +133,10 @@ class ProfileScreen extends StatelessWidget {
                 wide: false,
                 onPressed: () => state.showTab('events'),
               ),
-            )
-          else
-            for (final r in regs) _RegCard(registration: r),
+            ),
+            onRetry: state.loadRegistrations,
+            children: [for (final r in regs) _RegCard(registration: r)],
+          ),
         ],
         MenuCard(
           children: [
@@ -181,6 +184,7 @@ class _RegCard extends StatelessWidget {
     final state = AppScope.of(context);
     final event = state.eventById(registration.eventId);
     final sport = sportById(registration.sportKind);
+    final pending = registration.status == 'pending';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -196,7 +200,10 @@ class _RegCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  event?.title ?? 'Арга хэмжээ',
+                  event?.title ??
+                      (registration.eventTitle.isEmpty
+                          ? 'Арга хэмжээ'
+                          : registration.eventTitle),
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -220,7 +227,7 @@ class _RegCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '${sport?.name ?? registration.sportKind} · ${registration.sportYear ?? 2026}',
+                '${sport?.name ?? registration.sportKind} · ${registration.sportYear ?? state.seasonYear}',
                 style: const TextStyle(fontSize: 11, color: Color(0xFF77869B)),
               ),
             ),
@@ -233,51 +240,75 @@ class _RegCard extends StatelessWidget {
               height: 1.6,
             ),
           ),
-          const SizedBox(height: 11),
-          Row(
-            children: [
-              SoftButton(
-                label: 'Засах',
-                icon: Icons.edit_outlined,
-                onPressed: () => showRegisterDialog(
-                  context,
-                  eventId: registration.eventId,
-                  registration: registration,
-                  sportKind: registration.sportKind,
+          if (registration.adminNote.isNotEmpty)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: registration.status == 'rejected'
+                    ? const Color(0xFFFFF0F1)
+                    : const Color(0xFFEAF3FF),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                'МАЗХ-ын тайлбар: ${registration.adminNote}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF4B5E75),
+                  height: 1.5,
                 ),
               ),
-              const SizedBox(width: 6),
-              DangerButton(
-                label: 'Цуцлах',
-                icon: Icons.delete_outline,
-                onPressed: () async {
-                  final ok = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Бүртгэл цуцлах'),
-                      content: const Text('Энэ бүртгэлийг цуцлах уу?'),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('Үгүй'),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('Тийм'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (ok == true) {
-                    state.cancelRegistration(registration.id);
-                    if (context.mounted) {
-                      showToast(context, 'Бүртгэл цуцлагдлаа');
+            ),
+          if (pending) ...[
+            const SizedBox(height: 11),
+            Row(
+              children: [
+                SoftButton(
+                  label: 'Засах',
+                  icon: Icons.edit_outlined,
+                  onPressed: () => showRegisterDialog(
+                    context,
+                    eventId: registration.eventId,
+                    registration: registration,
+                    sportKind: registration.sportKind,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                DangerButton(
+                  label: 'Цуцлах',
+                  icon: Icons.delete_outline,
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Бүртгэл цуцлах'),
+                        content: const Text('Энэ бүртгэлийг цуцлах уу?'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Үгүй'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('Тийм'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true) {
+                      final error = await state.cancelRegistration(
+                        registration.id,
+                      );
+                      if (context.mounted) {
+                        showToast(context, error ?? 'Бүртгэл цуцлагдлаа');
+                      }
                     }
-                  }
-                },
-              ),
-            ],
-          ),
+                  },
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

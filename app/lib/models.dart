@@ -1,3 +1,24 @@
+// /api/app-ийн JSON-оос үүсгэсэн загварууд. Талбарын нэр сервертэй адил.
+
+Map<String, dynamic> asMap(dynamic value) => value is Map<String, dynamic>
+    ? value
+    : Map<String, dynamic>.from(value as Map);
+
+List<Map<String, dynamic>> asList(dynamic value) => [
+  for (final item in (value is List ? value : const [])) asMap(item),
+];
+
+String _s(dynamic v, [String fallback = '']) => v == null ? fallback : '$v';
+
+int _i(dynamic v, [int fallback = 0]) => v is int
+    ? v
+    : (v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? fallback);
+
+int? _iOrNull(dynamic v) =>
+    v is int ? v : (v is num ? v.toInt() : int.tryParse('${v ?? ''}'));
+
+num _n(dynamic v) => v is num ? v : (num.tryParse('${v ?? ''}') ?? 0);
+
 class Player {
   String name;
   String sub;
@@ -6,19 +27,21 @@ class Player {
   Map<String, dynamic> toJson() => {'name': name, 'sub': sub};
 
   factory Player.fromJson(Map<String, dynamic>? json) =>
-      Player(name: '${json?['name'] ?? ''}', sub: '${json?['sub'] ?? ''}');
+      Player(name: _s(json?['name']), sub: _s(json?['sub']));
 
   Player copy() => Player(name: name, sub: sub);
 }
 
 class DuesEntry {
-  num amount;
-  String status;
-  String reference;
-  String paidDate;
-  String dueDate;
+  final int year;
+  final num amount;
+  final String status;
+  final String reference;
+  final String paidDate;
+  final String dueDate;
 
-  DuesEntry({
+  const DuesEntry({
+    required this.year,
     this.amount = 0,
     this.status = 'unset',
     this.reference = '',
@@ -26,278 +49,205 @@ class DuesEntry {
     this.dueDate = '',
   });
 
-  Map<String, dynamic> toJson() => {
-    'amount': amount,
-    'status': status,
-    'reference': reference,
-    'paidDate': paidDate,
-    'dueDate': dueDate,
-  };
-
-  factory DuesEntry.fromJson(Map<String, dynamic>? json) => DuesEntry(
-    amount: json?['amount'] is num ? json!['amount'] as num : 0,
-    status: '${json?['status'] ?? 'unset'}',
-    reference: '${json?['reference'] ?? ''}',
-    paidDate: '${json?['paidDate'] ?? ''}',
-    dueDate: '${json?['dueDate'] ?? ''}',
+  factory DuesEntry.fromJson(Map<String, dynamic> json) => DuesEntry(
+    year: _i(json['year']),
+    amount: _n(json['amount']),
+    status: _s(json['status'], 'unset'),
+    reference: _s(json['reference']),
+    paidDate: _s(json['paidDate']),
+    dueDate: _s(json['dueDate']),
   );
 }
 
 class Company {
-  String id;
-  String name;
-  String username;
-  String password;
-  String contact;
-  String email;
-  Map<String, DuesEntry> dues;
+  final int id;
+  final String name;
+  final String username;
+  final String contact;
+  final String email;
 
-  Company({
+  const Company({
     required this.id,
     required this.name,
-    required this.username,
-    required this.password,
+    this.username = '',
     this.contact = '',
     this.email = '',
-    Map<String, DuesEntry>? dues,
-  }) : dues = dues ?? {};
+  });
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'username': username,
-    'password': password,
-    'contact': contact,
-    'email': email,
-    'dues': dues.map((k, v) => MapEntry(k, v.toJson())),
-  };
-
-  factory Company.fromJson(Map<String, dynamic> json) {
-    final rawDues = json['dues'];
-    final dues = <String, DuesEntry>{};
-    if (rawDues is Map) {
-      for (final entry in rawDues.entries) {
-        dues['${entry.key}'] = DuesEntry.fromJson(
-          entry.value is Map<String, dynamic>
-              ? entry.value as Map<String, dynamic>
-              : Map<String, dynamic>.from(entry.value as Map),
-        );
-      }
-    }
-    return Company(
-      id: '${json['id']}',
-      name: '${json['name']}',
-      username: '${json['username']}',
-      password: '${json['password']}',
-      contact: '${json['contact'] ?? ''}',
-      email: '${json['email'] ?? ''}',
-      dues: dues,
-    );
-  }
+  factory Company.fromJson(Map<String, dynamic> json) => Company(
+    id: _i(json['id']),
+    name: _s(json['name']),
+    username: _s(json['username']),
+    contact: _s(json['contact']),
+    email: _s(json['email']),
+  );
 }
 
 class MraEvent {
-  String id;
-  String title;
-  String subtitle;
-  String category;
-  String kind;
-  String theme;
-  String emoji;
-  String date;
-  String venue;
-  String status;
-  String summary;
-  String details;
-  String requirements;
-  String source;
-  bool demo;
-  bool requiresDues;
+  final int id;
+  final String code;
+  final String title;
+  final String subtitle;
+  final String category;
+  final String kind;
+  final String theme;
+  final String emoji;
+  final String date;
+  final String venue;
+  final String status;
+  final String summary;
+  final String details;
+  final String requirements;
+  final String source;
+  final String image;
+  final bool demo;
+  final bool requiresDues;
 
-  MraEvent({
+  const MraEvent({
     required this.id,
     required this.title,
-    required this.subtitle,
-    required this.category,
-    required this.kind,
-    required this.theme,
-    required this.emoji,
-    required this.date,
-    required this.venue,
-    required this.status,
-    required this.summary,
-    required this.details,
-    required this.requirements,
+    this.code = '',
+    this.subtitle = '',
+    this.category = 'other',
+    this.kind = '',
+    this.theme = '',
+    this.emoji = '',
+    this.date = '',
+    this.venue = '',
+    this.status = 'upcoming',
+    this.summary = '',
+    this.details = '',
+    this.requirements = '',
     this.source = '',
+    this.image = '',
     this.demo = false,
     this.requiresDues = false,
   });
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'title': title,
-    'subtitle': subtitle,
-    'category': category,
-    'kind': kind,
-    'theme': theme,
-    'emoji': emoji,
-    'date': date,
-    'venue': venue,
-    'status': status,
-    'summary': summary,
-    'details': details,
-    'requirements': requirements,
-    'source': source,
-    'demo': demo,
-    'requiresDues': requiresDues,
-  };
+  /// Спортын нэгдсэн арга хэмжээ (4 спорт, багийн бүртгэл, тоглолт)
+  bool get isSports => kind == 'sports';
 
   factory MraEvent.fromJson(Map<String, dynamic> json) => MraEvent(
-    id: '${json['id']}',
-    title: '${json['title']}',
-    subtitle: '${json['subtitle']}',
-    category: '${json['category']}',
-    kind: '${json['kind']}',
-    theme: '${json['theme']}',
-    emoji: '${json['emoji']}',
-    date: '${json['date']}',
-    venue: '${json['venue']}',
-    status: '${json['status']}',
-    summary: '${json['summary'] ?? ''}',
-    details: '${json['details'] ?? ''}',
-    requirements: '${json['requirements'] ?? ''}',
-    source: '${json['source'] ?? ''}',
+    id: _i(json['id']),
+    code: _s(json['code']),
+    title: _s(json['title']),
+    subtitle: _s(json['subtitle']),
+    category: _s(json['category'], 'other'),
+    kind: _s(json['kind']),
+    theme: _s(json['theme']),
+    emoji: _s(json['emoji']),
+    date: _s(json['date']),
+    venue: _s(json['venue']),
+    status: _s(json['status'], 'upcoming'),
+    summary: _s(json['summary']),
+    details: _s(json['details']),
+    requirements: _s(json['requirements']),
+    source: _s(json['source']),
+    image: _s(json['image']),
     demo: json['demo'] == true,
     requiresDues: json['requiresDues'] == true,
   );
 }
 
 class Notice {
-  String id;
-  String title;
-  String body;
-  String date;
-  String audience;
-  bool official;
-  bool demo;
+  final int id;
+  final String title;
+  final String body;
+  final String date;
+  final String audience;
+  final bool official;
+  final bool demo;
 
-  Notice({
+  const Notice({
     required this.id,
     required this.title,
-    required this.body,
-    required this.date,
+    this.body = '',
+    this.date = '',
     this.audience = 'public',
     this.official = false,
     this.demo = false,
   });
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'title': title,
-    'body': body,
-    'date': date,
-    'audience': audience,
-    'official': official,
-    'demo': demo,
-  };
-
   factory Notice.fromJson(Map<String, dynamic> json) => Notice(
-    id: '${json['id']}',
-    title: '${json['title']}',
-    body: '${json['body']}',
-    date: '${json['date']}',
-    audience: '${json['audience'] ?? 'public'}',
+    id: _i(json['id']),
+    title: _s(json['title']),
+    body: _s(json['body']),
+    date: _s(json['date']),
+    audience: _s(json['audience'], 'public'),
     official: json['official'] == true,
     demo: json['demo'] == true,
   );
 }
 
 class Registration {
-  String id;
-  String eventId;
-  String companyId;
-  String companyName;
-  String createdAt;
-  String status;
-  String teamName;
-  String gender;
-  String captain;
-  String phone;
-  String note;
-  List<Player> players;
-  String? sportKind;
-  int? sportYear;
+  final int id;
+  final int eventId;
+  final String eventTitle;
+  final String eventKind;
+  final String status;
+  final String teamName;
+  final String gender;
+  final String captain;
+  final String phone;
+  final String note;
+  final List<Player> players;
+  final String? sportKind;
+  final int? sportYear;
+  final String adminNote;
+  final String createdAt;
 
-  Registration({
+  const Registration({
     required this.id,
     required this.eventId,
-    required this.companyId,
-    required this.companyName,
-    required this.createdAt,
+    this.eventTitle = '',
+    this.eventKind = '',
     this.status = 'pending',
     this.teamName = '',
     this.gender = '',
     this.captain = '',
     this.phone = '',
     this.note = '',
-    List<Player>? players,
+    this.players = const [],
     this.sportKind,
     this.sportYear,
-  }) : players = players ?? [];
+    this.adminNote = '',
+    this.createdAt = '',
+  });
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'eventId': eventId,
-    'companyId': companyId,
-    'companyName': companyName,
-    'createdAt': createdAt,
-    'status': status,
-    'teamName': teamName,
-    'gender': gender,
-    'captain': captain,
-    'phone': phone,
-    'note': note,
-    'players': players.map((p) => p.toJson()).toList(),
-    if (sportKind != null) 'sportKind': sportKind,
-    if (sportYear != null) 'sportYear': sportYear,
-  };
-
-  factory Registration.fromJson(Map<String, dynamic> json) => Registration(
-    id: '${json['id']}',
-    eventId: '${json['eventId']}',
-    companyId: '${json['companyId']}',
-    companyName: '${json['companyName'] ?? ''}',
-    createdAt: '${json['createdAt'] ?? ''}',
-    status: '${json['status'] ?? 'pending'}',
-    teamName: '${json['teamName'] ?? ''}',
-    gender: '${json['gender'] ?? ''}',
-    captain: '${json['captain'] ?? ''}',
-    phone: '${json['phone'] ?? ''}',
-    note: '${json['note'] ?? ''}',
-    players: [
-      for (final p in (json['players'] as List? ?? const []))
-        Player.fromJson(
-          p is Map<String, dynamic> ? p : Map<String, dynamic>.from(p as Map),
-        ),
-    ],
-    sportKind: json['sportKind']?.toString(),
-    sportYear: json['sportYear'] is int
-        ? json['sportYear'] as int
-        : int.tryParse('${json['sportYear'] ?? ''}'),
-  );
+  factory Registration.fromJson(Map<String, dynamic> json) {
+    final event = json['event'] is Map ? asMap(json['event']) : null;
+    final created = DateTime.tryParse(_s(json['createdAt']));
+    return Registration(
+      id: _i(json['id']),
+      eventId: _i(json['eventId']),
+      eventTitle: _s(event?['title']),
+      eventKind: _s(event?['kind']),
+      status: _s(json['status'], 'pending'),
+      teamName: _s(json['teamName']),
+      gender: _s(json['gender']),
+      captain: _s(json['captain']),
+      phone: _s(json['phone']),
+      note: _s(json['note']),
+      players: [for (final p in asList(json['players'])) Player.fromJson(p)],
+      sportKind: json['sportKind'] == null ? null : _s(json['sportKind']),
+      sportYear: _iOrNull(json['sportYear']),
+      adminNote: _s(json['adminNote']),
+      createdAt: created == null ? '' : mnDate(created.toLocal()),
+    );
+  }
 }
 
 class SportMatch {
-  String id;
-  String stage;
-  String zone;
-  String teamA;
-  String teamB;
-  num scoreA;
-  num scoreB;
-  String when;
+  final int id;
+  final String stage;
+  final String zone;
+  final String teamA;
+  final String teamB;
+  final num scoreA;
+  final num scoreB;
+  final String when;
 
-  SportMatch({
+  const SportMatch({
     required this.id,
     this.stage = 'zones',
     this.zone = 'A',
@@ -308,97 +258,64 @@ class SportMatch {
     this.when = '',
   });
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'stage': stage,
-    'zone': zone,
-    'teamA': teamA,
-    'teamB': teamB,
-    'scoreA': scoreA,
-    'scoreB': scoreB,
-    'when': when,
-  };
-
   factory SportMatch.fromJson(Map<String, dynamic> json) => SportMatch(
-    id: '${json['id']}',
-    stage: '${json['stage'] ?? 'zones'}',
-    zone: '${json['zone'] ?? 'A'}',
-    teamA: '${json['teamA'] ?? ''}',
-    teamB: '${json['teamB'] ?? ''}',
-    scoreA: json['scoreA'] is num ? json['scoreA'] as num : 0,
-    scoreB: json['scoreB'] is num ? json['scoreB'] as num : 0,
-    when: '${json['when'] ?? ''}',
+    id: _i(json['id']),
+    stage: _s(json['stage'], 'zones'),
+    zone: _s(json['zone'], 'A'),
+    teamA: _s(json['teamA']),
+    teamB: _s(json['teamB']),
+    scoreA: _n(json['scoreA']),
+    scoreB: _n(json['scoreB']),
+    when: _s(json['when']),
   );
 }
 
 class SportInfo {
-  String status;
-  String date;
-  String venue;
-  SportInfo({
+  final String status;
+  final String date;
+  final String venue;
+  const SportInfo({
     this.status = 'completed',
     this.date = 'Огноо зарлагдана',
     this.venue = 'Байршил зарлагдана',
   });
 
-  Map<String, dynamic> toJson() => {
-    'status': status,
-    'date': date,
-    'venue': venue,
-  };
-
   factory SportInfo.fromJson(Map<String, dynamic>? json) => SportInfo(
-    status: '${json?['status'] ?? 'completed'}',
-    date: '${json?['date'] ?? 'Огноо зарлагдана'}',
-    venue: '${json?['venue'] ?? 'Байршил зарлагдана'}',
+    status: _s(json?['status'], 'completed'),
+    date: _s(json?['date'], 'Огноо зарлагдана'),
+    venue: _s(json?['venue'], 'Байршил зарлагдана'),
   );
 }
 
+/// GET /sports/:kind?year= хариу
+class SportSeason {
+  final SportInfo info;
+  final List<SportMatch> matches;
+  const SportSeason({required this.info, required this.matches});
+
+  factory SportSeason.fromJson(Map<String, dynamic> json) => SportSeason(
+    info: SportInfo.fromJson(json['info'] is Map ? asMap(json['info']) : null),
+    matches: [for (final m in asList(json['matches'])) SportMatch.fromJson(m)],
+  );
+}
+
+/// Спортын 4 төрөл: серверийн SPORT_KINDS / SPORT_NAMES-тэй ижил
 class SportType {
   final String id;
   final String name;
   final String emoji;
-  final String state;
-  final String hint;
-  const SportType({
-    required this.id,
-    required this.name,
-    required this.emoji,
-    required this.state,
-    required this.hint,
-  });
+  const SportType({required this.id, required this.name, required this.emoji});
 }
 
 const sportTypes = [
-  SportType(
-    id: 'billiards',
-    name: 'Биллиард',
-    emoji: '🎱',
-    state: 'completed',
-    hint: '2026 оны тэмцээн дууссан',
-  ),
-  SportType(
-    id: 'darts',
-    name: 'Дартс',
-    emoji: '🎯',
-    state: 'completed',
-    hint: '2026 оны тэмцээн дууссан',
-  ),
-  SportType(
-    id: 'basketball',
-    name: 'Сагсан бөмбөг',
-    emoji: '🏀',
-    state: 'open',
-    hint: 'Багийн бүртгэл · Демо',
-  ),
-  SportType(
-    id: 'volleyball',
-    name: 'Волейбол',
-    emoji: '🏐',
-    state: 'open',
-    hint: 'Багийн бүртгэл · Демо',
-  ),
+  SportType(id: 'billiards', name: 'Биллиард', emoji: '🎱'),
+  SportType(id: 'darts', name: 'Дартс', emoji: '🎯'),
+  SportType(id: 'basketball', name: 'Сагсан бөмбөг', emoji: '🏀'),
+  SportType(id: 'volleyball', name: 'Волейбол', emoji: '🏐'),
 ];
+
+/// Зөвхөн эдгээр спортод баг бүртгэнэ (серверийн TEAM_SPORT_KINDS)
+const teamSportKinds = ['basketball', 'volleyball'];
 
 SportType? sportById(String? id) {
   if (id == null) return null;
@@ -406,113 +323,6 @@ SportType? sportById(String? id) {
     if (t.id == id) return t;
   }
   return null;
-}
-
-class Session {
-  String role;
-  String? companyId;
-  Session({this.role = 'guest', this.companyId});
-
-  bool get isHr => role == 'hr';
-  bool get isGuest => role != 'hr';
-
-  Map<String, dynamic> toJson() => {'role': role, 'companyId': companyId};
-
-  factory Session.fromJson(Map<String, dynamic>? json) {
-    final role = '${json?['role'] ?? 'guest'}';
-    if (role != 'hr' && role != 'guest') {
-      return Session();
-    }
-    return Session(role: role, companyId: json?['companyId']?.toString());
-  }
-}
-
-class AppDb {
-  int version;
-  int nextId;
-  List<MraEvent> events;
-  List<Company> companies;
-  List<Registration> registrations;
-  List<Notice> notices;
-  Map<String, SportInfo> sportInfo;
-  Map<String, List<SportMatch>> sportMatches;
-
-  AppDb({
-    this.version = 5,
-    this.nextId = 100,
-    required this.events,
-    required this.companies,
-    required this.registrations,
-    required this.notices,
-    required this.sportInfo,
-    required this.sportMatches,
-  });
-
-  Map<String, dynamic> toJson() => {
-    'version': version,
-    'nextId': nextId,
-    'events': events.map((e) => e.toJson()).toList(),
-    'companies': companies.map((c) => c.toJson()).toList(),
-    'registrations': registrations.map((r) => r.toJson()).toList(),
-    'notices': notices.map((n) => n.toJson()).toList(),
-    'sportInfo': sportInfo.map((k, v) => MapEntry(k, v.toJson())),
-    'sportMatches': sportMatches.map(
-      (k, v) => MapEntry(k, v.map((m) => m.toJson()).toList()),
-    ),
-  };
-
-  factory AppDb.fromJson(Map<String, dynamic> json) {
-    Map<String, dynamic> asMap(dynamic value) => value is Map<String, dynamic>
-        ? value
-        : Map<String, dynamic>.from(value as Map);
-
-    final sportInfo = <String, SportInfo>{};
-    final rawInfo = json['sportInfo'];
-    if (rawInfo is Map) {
-      for (final entry in rawInfo.entries) {
-        sportInfo['${entry.key}'] = SportInfo.fromJson(asMap(entry.value));
-      }
-    }
-
-    final sportMatches = <String, List<SportMatch>>{
-      'billiards': [],
-      'darts': [],
-      'basketball': [],
-      'volleyball': [],
-    };
-    final rawMatches = json['sportMatches'];
-    if (rawMatches is Map) {
-      for (final entry in rawMatches.entries) {
-        final list = entry.value is List ? entry.value as List : const [];
-        sportMatches['${entry.key}'] = [
-          for (final m in list) SportMatch.fromJson(asMap(m)),
-        ];
-      }
-    }
-
-    return AppDb(
-      version: json['version'] is int ? json['version'] as int : 5,
-      nextId: json['nextId'] is int ? json['nextId'] as int : 100,
-      events: [
-        for (final e in (json['events'] as List? ?? const []))
-          MraEvent.fromJson(asMap(e)),
-      ],
-      companies: [
-        for (final c in (json['companies'] as List? ?? const []))
-          Company.fromJson(asMap(c)),
-      ],
-      registrations: [
-        for (final r in (json['registrations'] as List? ?? const []))
-          Registration.fromJson(asMap(r)),
-      ],
-      notices: [
-        for (final n in (json['notices'] as List? ?? const []))
-          Notice.fromJson(asMap(n)),
-      ],
-      sportInfo: sportInfo,
-      sportMatches: sportMatches,
-    );
-  }
 }
 
 class DueSummary {

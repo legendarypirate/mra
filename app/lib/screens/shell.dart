@@ -44,10 +44,10 @@ class AppShell extends StatelessWidget {
   }
 
   Widget _body(AppState state) {
-    if (state.activeEvent == 'ev-sports') return const SportScreen();
-    if (state.activeEvent != null) {
-      final event = state.eventById(state.activeEvent);
-      if (event != null) return EventDetailScreen(event: event);
+    final event = state.eventById(state.activeEvent);
+    if (event != null) {
+      if (event.isSports) return const SportScreen();
+      return EventDetailScreen(event: event);
     }
     switch (state.currentTab) {
       case 'events':
@@ -112,7 +112,7 @@ class _TabBar extends StatelessWidget {
                 selected:
                     state.activeEvent == null && state.currentTab == 'news',
                 onTap: () => state.showTab('news'),
-                badge: state.db.notices.isNotEmpty,
+                badge: state.notices.isNotEmpty,
               ),
               _Tab(
                 label: 'Миний',

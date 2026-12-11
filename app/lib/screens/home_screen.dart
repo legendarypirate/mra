@@ -13,18 +13,31 @@ class HomeScreen extends StatelessWidget {
     final state = AppScope.of(context);
     final featured = state.featuredEvents();
     final hero = featured.isEmpty
-        ? state.db.events.first
+        ? (state.events.isEmpty ? null : state.events.first)
         : featured[state.heroIndex % featured.length];
-    final upcoming = state.db.events
+    final upcoming = state.events
         .where((e) => e.status != 'completed')
         .take(3)
         .toList();
+    final eventsLoad = state.loadState('events');
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(19, 19, 19, 26),
+    return RefreshList(
+      onRefresh: state.refreshAll,
       children: [
         const PageHeader(),
-        HeroCard(event: hero, onTap: () => state.showEvent(hero.id)),
+        if (hero == null)
+          LoadGate(
+            load: eventsLoad,
+            isEmpty: true,
+            empty: const EmptyState(
+              emoji: '📅',
+              text: 'Одоогоор арга хэмжээ нийтлэгдээгүй байна.',
+            ),
+            onRetry: state.loadEvents,
+            children: const [],
+          )
+        else
+          HeroCard(event: hero, onTap: () => state.showEvent(hero.id)),
         const SizedBox(height: 11),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -88,14 +101,34 @@ class HomeScreen extends StatelessWidget {
           action: 'Бүгдийг үзэх',
           onAction: () => state.showTab('events'),
         ),
-        for (final e in upcoming)
-          EventCard(event: e, onTap: () => state.showEvent(e.id)),
+        if (hero != null)
+          LoadGate(
+            load: eventsLoad,
+            isEmpty: upcoming.isEmpty,
+            empty: const EmptyState(
+              emoji: '📅',
+              text: 'Ойрын арга хэмжээ алга.',
+            ),
+            onRetry: state.loadEvents,
+            children: [
+              for (final e in upcoming)
+                EventCard(event: e, onTap: () => state.showEvent(e.id)),
+            ],
+          ),
         SectionTitle(
           title: 'Шинэ мэдээлэл',
           action: 'Бүгдийг үзэх',
           onAction: () => state.showTab('news'),
         ),
-        for (final n in state.db.notices.take(2)) NoticePreview(notice: n),
+        LoadGate(
+          load: state.loadState('notices'),
+          isEmpty: state.notices.isEmpty,
+          empty: const EmptyState(emoji: '📰', text: 'Шинэ мэдээлэл алга.'),
+          onRetry: state.loadNotices,
+          children: [
+            for (final n in state.notices.take(2)) NoticePreview(notice: n),
+          ],
+        ),
       ],
     );
   }

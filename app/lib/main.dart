@@ -1,5 +1,8 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 
+import 'api.dart';
 import 'app_state.dart';
 import 'screens/shell.dart';
 import 'theme.dart';
@@ -10,14 +13,16 @@ void main() {
 }
 
 class MraApp extends StatefulWidget {
-  const MraApp({super.key});
+  /// Тестэд хуурамч сервертэй client өгнө
+  final ApiClient? api;
+  const MraApp({super.key, this.api});
 
   @override
   State<MraApp> createState() => _MraAppState();
 }
 
 class _MraAppState extends State<MraApp> {
-  late final Future<AppState> _future = AppState.load();
+  late final Future<AppState> _future = AppState.load(api: widget.api);
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +46,11 @@ class _MraAppState extends State<MraApp> {
           child: MaterialApp(
             title: 'MRA Connect',
             debugShowCheckedModeBanner: false,
+            scaffoldMessengerKey: messengerKey,
+            // Вэб дээр хулганаар татаж шинэчлэх (pull-to-refresh)
+            scrollBehavior: const MaterialScrollBehavior().copyWith(
+              dragDevices: PointerDeviceKind.values.toSet(),
+            ),
             theme: buildMraTheme(),
             home: const AppShell(),
           ),

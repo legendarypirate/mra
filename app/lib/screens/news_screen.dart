@@ -9,12 +9,19 @@ class NewsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(19, 19, 19, 26),
+    final notices = state.visibleNotices();
+    return RefreshList(
+      onRefresh: state.loadNotices,
       children: [
         const PageHeader(),
         const SectionTitle(title: 'Сүүлийн мэдэгдлүүд'),
-        for (final n in state.visibleNotices()) NoticePreview(notice: n),
+        LoadGate(
+          load: state.loadState('notices'),
+          isEmpty: notices.isEmpty,
+          empty: const EmptyState(emoji: '📰', text: 'Одоогоор мэдэгдэл алга.'),
+          onRetry: state.loadNotices,
+          children: [for (final n in notices) NoticePreview(notice: n)],
+        ),
         const SectionTitle(title: 'Албан эх сурвалж'),
         MenuCard(
           children: [
