@@ -23,12 +23,13 @@ const companies = [
   ['Хангайн Зам ХХК', 'khangai.hr', '123456'],
 ];
 
-// Зөвхөн эхний компанид (Үлэмжийн Зам) татвар бий
+// Зөвхөн эхний компанид (Үлэмжийн Зам) татвар бий. MRA_Web_Admin_v12.html makeSeed(): бүгд 2,500,000 ₮,
+// dueDate-г төлсөн огнооноос автоматаар тооцно (models/Due.js). Бусад компани/он 'unset' гэж гарна.
 const dues = {
   'ulemjiin.hr': [
-    { year: 2025, amount: 2200000, status: 'paid', paidDate: '2025-03-22', reference: 'Демо төлөлт' },
+    { year: 2025, amount: 2500000, status: 'paid', paidDate: '2025-03-22', reference: 'Демо төлөлт' },
     { year: 2026, amount: 2500000, status: 'paid', paidDate: '2026-03-18', reference: 'Демо төлөлт' },
-    { year: 2027, amount: 2800000, status: 'unpaid', dueDate: '2027-03-31', reference: 'Демо нэхэмжлэх' },
+    { year: 2027, amount: 2500000, status: 'unpaid', reference: 'Демо нэхэмжлэх' },
   ],
 };
 

@@ -20,5 +20,9 @@ Event.hasMany(Registration, { as: 'registrations', ...link('eventId', 'RESTRICT'
 Registration.belongsTo(Event, { as: 'event', ...link('eventId', 'RESTRICT') });
 
 // SportInfo ба SportMatch нь (sportKind, year) хосоор холбогдоно; тусдаа FK байхгүй.
+// Тоглолтод орсон багийн бүртгэлийг устгахгүй (RESTRICT → 409).
+const team = (name) => ({ foreignKey: { name, allowNull: true }, onDelete: 'RESTRICT' });
+SportMatch.belongsTo(Registration, { as: 'teamAReg', ...team('teamARegId') });
+SportMatch.belongsTo(Registration, { as: 'teamBReg', ...team('teamBRegId') });
 
 module.exports = { sequelize, Admin, Company, Due, Event, Notice, Registration, SportInfo, SportMatch };

@@ -39,8 +39,13 @@ async function seed(transaction) {
     return;
   }
 
-  const password = process.env.SEED_ADMIN_PASSWORD || 'admin123';
-  if (password.length < MIN_PASSWORD) throw new Error(`SEED_ADMIN_PASSWORD хамгийн багадаа ${MIN_PASSWORD} тэмдэгт байна.`);
+  // Админы эрх зөвхөн .env-ээс. SEED_ADMIN_PASSWORD нь хуучин нэр (хуучин .env-тэй нийцүүлэх).
+  const adminUsername = (process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || process.env.SEED_ADMIN_PASSWORD;
+  if (!password) throw new Error('ADMIN_PASSWORD тохируулаагүй байна. backend/.env файлаа шалгана уу.');
+  if (password.length < MIN_PASSWORD || password.length > 72) {
+    throw new Error(`ADMIN_PASSWORD ${MIN_PASSWORD}-72 тэмдэгт байна.`);
+  }
 
   const added = {};
   const count = (name, created) => { added[name] = (added[name] || 0) + (created ? 1 : 0); };
@@ -72,11 +77,12 @@ async function seed(transaction) {
     count('matches', made);
   }
 
-  const [, created] = await addAccount(Admin, 'admin', password, { name: 'Супер админ', role: 'superadmin' }, transaction);
+  const [, created] = await addAccount(Admin, adminUsername, password, { name: 'Супер админ', role: 'superadmin' }, transaction);
   console.log('Нэмэгдсэн мөр:', { ...added, matches: added.matches || 0 });
+  // Нууц үг .env-д байгаа тул хэвлэхгүй
   console.log(created
-    ? `Супер админ үүслээ: admin / ${password}  (нэвтэрмэгцээ солино уу)`
-    : 'Супер админ аль хэдийн байна.');
+    ? `Супер админ үүслээ: ${adminUsername} (нууц үг: .env ADMIN_PASSWORD)`
+    : `Супер админ "${adminUsername}" аль хэдийн байна. Нууц үгийг нь өөрчлөөгүй.`);
 }
 
 // Нэг transaction: дундаа алдаа гарвал юу ч нэмэгдэхгүй

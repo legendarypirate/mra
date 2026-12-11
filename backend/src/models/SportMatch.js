@@ -10,6 +10,11 @@ module.exports = sequelize.define('SportMatch', {
   year: need(DataTypes.INTEGER),
   stage: oneOf(MATCH_STAGES, 'zones'),
   zone: str('A'),
+  // Батлагдсан багийн бүртгэл (HTML matchForm: teamA/teamB = registration id).
+  // DB-д null зөвшөөрнө: өмнө нь нэрээр оруулсан тоглолт байж болно. API заавал шаардана.
+  teamARegId: { type: DataTypes.INTEGER, allowNull: true },
+  teamBRegId: { type: DataTypes.INTEGER, allowNull: true },
+  // Аппын (Flutter) уншдаг багийн нэр. Хадгалахдаа бүртгэлийн teamName-ээс бөглөнө.
   teamA: str(),
   teamB: str(),
   scoreA: score(),

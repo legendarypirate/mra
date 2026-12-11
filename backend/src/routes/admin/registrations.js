@@ -1,5 +1,6 @@
 const router = require('express').Router();
-const { Company, Event, Registration } = require('../../models');
+const { Op } = require('sequelize');
+const { Company, Event, Registration, SportMatch } = require('../../models');
 const { REG_STATUSES, REG_STATUS_LABELS, SPORT_KINDS, SPORT_NAMES } = require('../../config/constants');
 const regs = require('../../services/registrations');
 const { conflict } = require('../../services/errors');
@@ -80,7 +81,10 @@ router.post('/:id/approve', review('approved', false, 'Энэ бүртгэл а�
 router.post('/:id/reject', review('rejected', true, 'Энэ бүртгэлээс аль хэдийн татгалзсан байна.'));
 
 router.delete('/:id', async (req, res) => {
-  await (await findOr404(Registration, req.params.id)).destroy();
+  const reg = await findOr404(Registration, req.params.id);
+  const inMatches = await SportMatch.count({ where: { [Op.or]: [{ teamARegId: reg.id }, { teamBRegId: reg.id }] } });
+  if (inMatches) throw conflict('Энэ баг тоглолтод орсон тул бүртгэлийг устгах боломжгүй. Эхлээд тоглолтыг устгана уу.');
+  await reg.destroy();
   res.json({ message: 'Бүртгэл устгагдлаа.' });
 });
 

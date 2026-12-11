@@ -9,14 +9,14 @@ You need Node.js 20+ and PostgreSQL.
 ```bash
 cd backend
 npm install
-cp .env.example .env     # then fill in DB_USER, DB_PASS and JWT_SECRET
+cp .env.example .env     # then fill in DB_USER, DB_PASS, JWT_SECRET and ADMIN_PASSWORD
 createdb mra             # skip if it already exists
 npm run migrate          # creates the tables
 npm run seed             # local only: adds demo data
 npm run dev              # http://localhost:4100
 ```
 
-After pulling new code, run `npm run migrate` before starting the server, so new columns exist.
+After pulling new code, run `npm run migrate` before starting the server, so new columns exist. `migrate` also renames old notice audience values (`hr` → `members`).
 
 ## Production
 
@@ -39,7 +39,8 @@ After pulling new code, run `npm run migrate` before starting the server, so new
 | `JWT_SECRET` | Key that signs login tokens. **Required.** Keep it secret. | none |
 | `TRUST_PROXY` | Number of reverse proxies (nginx etc.) in front of the server, so login limits see the real client IP. Use `0` with no proxy. | `0` |
 | `SEASON_YEAR` | Year used for the dues check and sport sign-ups. Change it each season. | `2026` |
-| `SEED_ADMIN_PASSWORD` | First superadmin's password | `admin123` |
+| `ADMIN_USERNAME` | Superadmin that `npm run seed` creates | `admin` |
+| `ADMIN_PASSWORD` | Its password (8–72 characters), stored as a bcrypt hash. **Required for seed.** If that admin already exists, seed leaves its password alone. (`SEED_ADMIN_PASSWORD` is still read as an old name for it.) | none |
 
 ## Scripts
 
@@ -52,7 +53,7 @@ After pulling new code, run `npm run migrate` before starting the server, so new
 | `npm run seed` | Adds demo data, only if **every** table is empty. Otherwise it changes nothing. Does not touch the table structure |
 | `npm run seed -- --force` | Adds missing demo rows even if there is data. Never overwrites or deletes rows, but deleted demo rows come back. The extra `--` is required |
 
-The seed creates a superadmin `admin` (password printed once) and 20 demo companies whose password is `123456`.
+The seed creates the superadmin from `ADMIN_USERNAME` / `ADMIN_PASSWORD` and the 20 demo companies from `seedCompanies` in the reference admin HTML, whose password is `123456` (stored hashed).
 **Change these passwords before going live.**
 
 ## Basics
@@ -71,17 +72,19 @@ All need an admin token except login.
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/auth/login` | `{ username, password }` → `{ token, admin }` |
+| POST | `/login` or `/auth/login` | `{ username, password }` → `{ token, admin }`. Both share one rate limit |
 | GET | `/auth/me` | Current admin |
 | PUT | `/me/password` | `{ currentPassword, newPassword }`, returns a new `token`; use it, because the old one stops working. A wrong current password returns `400`, not `401` |
-| GET | `/dashboard` | `?year=` for dues collected (default: this calendar year) |
+| GET | `/dashboard` | `?year=` (default: this calendar year) → `companies, events, openEvents, pendingRegistrations, pendingReceipts, paidCount, duesCollected, unpaid: [{ companyId, name, amount, dueDate }]` |
 | GET, POST | `/companies` | `?active=true\|false` |
+| GET | `/companies/export` | CSV with that year's dues. `?year=` (default `SEASON_YEAR`), `?q=`, `?active=` |
 | GET, PUT, DELETE | `/companies/:id` | Cannot delete one with registrations or dues; deactivate it instead |
 | POST | `/companies/:id/reset-password` | `{ password }` |
-| GET, PUT | `/companies/:id/dues/:year` | `{ amount, status, reference, paidDate, dueDate }`. `paid` needs an amount above 0 |
-| GET | `/dues` | `?year=&status=`. With a year, companies without a record appear as `unset` |
+| GET, PUT | `/companies/:id/dues/:year` | `{ amount, status, reference, paidDate, dueDate }`. `paid` needs an amount above 0 and a `paidDate`; `dueDate` is then set to `paidDate` + 1 year (day clamped to the month's end), whatever is sent |
+| GET | `/dues` | `?year=&status=`. With a year, companies without a record appear as `unset` with the 2,500,000 ₮ fee |
+| GET | `/dues/export` | CSV. `?year=` (default `SEASON_YEAR`), `?status=`, `?q=` |
 | POST | `/dues/:id/approve`, `/dues/:id/reject` | `pending` → `paid` / `unpaid`. Approve takes `{ amount? }` and is refused if the amount is still 0 |
-| GET, POST | `/events` | `?category=&status=` |
+| GET, POST | `/events` | `?category=&status=`. `theme` and `emoji` are set from `category` + `kind` (as in the reference HTML) and can't be sent. `summary` defaults to `subtitle` |
 | GET, PUT, DELETE | `/events/:id` | Cannot delete one with registrations |
 | POST, DELETE | `/events/:id/image` | Form field `image`; JPG, PNG or WEBP up to 5 MB |
 | GET, POST | `/registrations` | `?eventId=&companyId=&status=&sportKind=`. POST skips open/closed and dues rules, but not duplicates |
@@ -89,13 +92,15 @@ All need an admin token except login.
 | GET, PUT, DELETE | `/registrations/:id` | PUT takes any of `teamName, gender, captain, phone, note, players, adminNote`, in any status, with the same validation and duplicate rules as create |
 | POST | `/registrations/:id/approve` | `{ adminNote? }` |
 | POST | `/registrations/:id/reject` | `{ adminNote }` required |
-| GET, POST | `/notices` | `?audience=&published=` |
+| GET, POST | `/notices` | `?audience=public|members&published=` |
 | GET, PUT, DELETE | `/notices/:id` | |
 | GET, PUT | `/sports/:kind/info?year=` | |
-| GET, POST | `/sports/:kind/matches?year=` | |
-| GET, PUT, DELETE | `/sports/:kind/matches/:id` | |
+| GET, POST | `/sports/:kind/matches?year=` | `{ stage, zone, teamARegId, teamBRegId, scoreA, scoreB, when }`. Both teams must be different, **approved** registrations of that sport and year; scores ≥ 0. `teamA`/`teamB` names are filled in from the registrations |
+| GET, PUT, DELETE | `/sports/:kind/matches/:id` | A registration used in a match can't be deleted (`409`) |
 | GET, POST | `/admins` | Superadmin only |
 | GET, PUT, DELETE | `/admins/:id` | Superadmin only |
+| GET | `/backup` | Superadmin only. JSON of every table except admins, including company password hashes — keep it safe |
+| POST | `/backup/import` | Superadmin only. Body: a file from `GET /backup` (up to 50 MB). **Replaces** all companies, dues, events, notices, registrations, sport info and matches in one transaction; admins are untouched. All rows are checked first, so a bad file changes nothing. Logs out every HR session. Uploaded images are not in the backup |
 
 `:kind` is `billiards`, `darts`, `basketball` or `volleyball`.
 
@@ -106,7 +111,7 @@ All need an admin token except login.
 | POST | `/auth/login` | – | → `{ token, company }` |
 | GET | `/events` | – | `?category=&q=` |
 | GET | `/events/:id` | – | Number, or the app's old id such as `ev-sports` |
-| GET | `/notices` | optional | HR notices appear only with a company token |
+| GET | `/notices` | optional | `members` notices appear only with a company token |
 | GET | `/sports/:kind` | – | `?year=` → info + matches |
 | GET | `/me` | HR | Company + dues |
 | GET | `/registrations` | HR | Own registrations |
