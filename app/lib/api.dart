@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
-/// `flutter run --dart-define=API_URL=http://localhost:4100`
-/// Анхдагч нь Android эмулятороос компьютерийн localhost руу хандах хаяг.
+/// Local override: `flutter run --dart-define=API_URL=http://localhost:4100`
+/// Debug: Android emulator → host machine (`10.0.2.2:4100`). Release/store: production API.
+const _defaultDevApiUrl = 'http://10.0.2.2:4100';
+const _defaultProdApiUrl = 'https://mraapi.teensclub.mn';
+
 const apiUrl = String.fromEnvironment(
   'API_URL',
-  defaultValue: 'http://10.0.2.2:4100',
+  defaultValue: kReleaseMode ? _defaultProdApiUrl : _defaultDevApiUrl,
 );
 
 class ApiException implements Exception {

@@ -44,4 +44,16 @@ body{background:#e8eef5;min-height:100%;overflow:hidden}
 .mra-auth-foot{margin-top:18px;padding:13px;border-radius:11px;background:#f1f5fa;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#526b87}
 .mra-auth-foot b{color:#173b61}
 @media(max-width:500px){.mra-auth-card{padding:22px}.mra-auth-card h1{font-size:25px}}
+.mra-legal-backdrop{align-items:flex-start;padding:28px 20px 40px}
+.mra-legal-card{width:min(100%,720px);max-height:none;margin:auto 0}
+.mra-legal-updated{margin:0 0 18px;font-size:11px;color:#8a9aad}
+.mra-legal-body{font-size:13px;line-height:1.7;color:#2a4058}
+.mra-legal-body h2{font-size:15px;color:#112d4d;margin:22px 0 8px;letter-spacing:-.3px}
+.mra-legal-body h3{font-size:13px;color:#385371;margin:14px 0 6px;font-weight:800}
+.mra-legal-body p{margin:0 0 12px}
+.mra-legal-body ul{margin:0 0 12px;padding-left:1.25rem}
+.mra-legal-body li{margin:4px 0}
+.mra-legal-body a{color:#1a5a9e;text-decoration:underline;text-underline-offset:2px}
+.mra-legal-foot{margin-top:22px;padding-top:16px;border-top:1px solid #e6ecf2;font-size:12px}
+.mra-legal-foot a{color:#526b87;font-weight:700}
 #loginError{display:none;background:#fff1f1;color:#ac3244;border:1px solid #ffd3d6;border-radius:10px;padding:10px 12px;font-size:12px;margin:7px 0 12px;line-height:1.5}

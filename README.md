@@ -27,9 +27,13 @@ cd admin && cp .env.example .env.local && npm install && npm run dev        # ht
 cd app && flutter pub get && flutter run                                   # Android emulator
 ```
 
-The app reads the API address from `--dart-define=API_URL=...`. The default `http://10.0.2.2:4100` is the host computer as seen from the Android emulator. Other targets:
+The app reads the API address from `--dart-define=API_URL=...`. **Release builds** (`flutter build apk` / `flutter build ipa`) default to `https://mraapi.teensclub.mn`. **Debug** defaults to `http://10.0.2.2:4100` (Android emulator → host). Override either mode with `--dart-define=API_URL=...`.
 
 ```bash
+# Store builds (production API is already the release default)
+cd app && flutter build appbundle    # Google Play
+cd app && flutter build ipa          # App Store (macOS + Xcode)
+
 # Chrome — the port must be listed in CORS_ORIGIN in backend/.env (e.g. http://localhost:3170)
 flutter run -d chrome --web-port 3170 --dart-define=API_URL=http://localhost:4100
 # A real phone on the same Wi-Fi: use the computer's LAN address

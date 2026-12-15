@@ -32,6 +32,7 @@ Log in with the superadmin made by the backend seed (`ADMIN_USERNAME` / `ADMIN_P
 
 | Path | Page | In the reference HTML |
 |---|---|---|
+| `/privacy` | Нууцлалын бодлого (нийтийн, аппын дэлгүүрт заах URL) | — |
 | `/login` | Удирдлагын систем | `renderAdminLogin()` |
 | `/dashboard` | Ерөнхий самбар | `adminOverview()`, `adminStats()` |
 | `/events` | Арга хэмжээ | `adminEventTable()` |
